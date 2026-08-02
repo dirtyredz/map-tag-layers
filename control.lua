@@ -1,4 +1,4 @@
--- map-tag-scale
+-- map-tag-layers
 --
 -- Two features, deliberately unrelated in implementation:
 --
@@ -35,7 +35,7 @@ local function maybe_open_panel(event)
   local player = game.get_player(player_index)
   if not player then return end
 
-  if not settings.get_player_settings(player)["map-tag-scale-panel-after-create"].value then
+  if not settings.get_player_settings(player)["map-tag-layers-panel-after-create"].value then
     return
   end
 
@@ -75,13 +75,13 @@ script.on_event(defines.events.on_gui_click, gui.on_click)
 script.on_event(defines.events.on_gui_closed, gui.on_closed)
 script.on_event(defines.events.on_gui_checked_state_changed, gui.on_checked)
 
-script.on_event("map-tag-scale-open-manager", function(event)
+script.on_event("map-tag-layers-open-manager", function(event)
   local player = game.get_player(event.player_index)
   if player then gui.toggle_manager(player) end
 end)
 
 script.on_event(defines.events.on_lua_shortcut, function(event)
-  if event.prototype_name ~= "map-tag-scale-manager" then return end
+  if event.prototype_name ~= "map-tag-layers-manager" then return end
   local player = game.get_player(event.player_index)
   if player then gui.toggle_manager(player) end
 end)

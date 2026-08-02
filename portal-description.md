@@ -7,7 +7,7 @@ repo's wording can be kept in step. Not shipped — `build.ps1` copies an explic
 
 ## Title
 
-Map Tag Scale
+Map Tag Layers
 
 ---
 
@@ -73,4 +73,4 @@ the surface with its limits and whether it is hidden right now.
   fight yours.
 - Factorio 2.1. No dependencies. Safe to add to an existing save.
 
-Source and issues: <https://github.com/dirtyredz/map-tag-scale>
+Source and issues: <https://github.com/dirtyredz/map-tag-layers>

@@ -11,7 +11,7 @@ local tags = require("tags")
 local M = {}
 
 local function fmt_zoom(zoom)
-  if not zoom then return { "map-tag-scale.not-set" } end
+  if not zoom then return { "map-tag-layers.not-set" } end
   return string.format("%.3f", zoom)
 end
 
@@ -114,29 +114,29 @@ end
 --- Set the live "at this zoom" line. Called when the panel is built and again from the poll, so
 --- moving the map updates it without the player having to reopen anything.
 function M.refresh_status(player, tag_number, element)
-  element = element or (player.gui.screen["mts-single"]
-      and find_child(player.gui.screen["mts-single"], "mts-status"))
+  element = element or (player.gui.screen["mtl-single"]
+      and find_child(player.gui.screen["mtl-single"], "mtl-status"))
   if not (element and element.valid) then return end
 
   local zoom = current_zoom(player)
   if not zoom then
-    element.caption = { "map-tag-scale.zoom-unavailable" }
+    element.caption = { "map-tag-layers.zoom-unavailable" }
     element.style.font_color = { 0.8, 0.8, 0.8 }
     return
   end
 
   local outer, inner = tags.band_of(player.force, tag_number)
   if not outer and not inner then
-    element.caption = { "map-tag-scale.status-always" }
+    element.caption = { "map-tag-layers.status-always" }
     element.style.font_color = { 0.8, 0.8, 0.8 }
     return
   end
 
   if tags.shows_at(player.force, tag_number, zoom) then
-    element.caption = { "map-tag-scale.status-visible" }
+    element.caption = { "map-tag-layers.status-visible" }
     element.style.font_color = { 0.5, 0.9, 0.5 }
   else
-    element.caption = { "map-tag-scale.status-hidden" }
+    element.caption = { "map-tag-layers.status-hidden" }
     element.style.font_color = { 0.95, 0.6, 0.4 }
   end
 end
@@ -153,15 +153,15 @@ local function limit_row(parent, caption, tooltip, value, set_name, clear_name)
   -- for anyone who wants it rather than being the primary thing on screen.
   local value_label = row.add({
     type = "label",
-    caption = value and { "map-tag-scale.limit-set" } or { "map-tag-scale.not-set" },
+    caption = value and { "map-tag-layers.limit-set" } or { "map-tag-layers.not-set" },
     tooltip = value and string.format("zoom %.3f", value) or nil,
   })
   value_label.style.width = 80
   if value then value_label.style.font_color = { 0.6, 0.9, 0.6 } end
 
-  row.add({ type = "button", name = set_name, caption = { "map-tag-scale.use-current" } })
+  row.add({ type = "button", name = set_name, caption = { "map-tag-layers.use-current" } })
 
-  local clear = row.add({ type = "button", name = clear_name, caption = { "map-tag-scale.clear" } })
+  local clear = row.add({ type = "button", name = clear_name, caption = { "map-tag-layers.clear" } })
   clear.enabled = value ~= nil
 end
 
@@ -171,20 +171,20 @@ function M.open_single(player, tag)
 
   -- The panel is rebuilt on every change so its labels stay honest, which would otherwise fling
   -- a window the player had dragged back to the centre each time they touched a button.
-  local existing = player.gui.screen["mts-single"]
+  local existing = player.gui.screen["mtl-single"]
   local kept_location = existing and existing.location or nil
 
-  destroy(player, "mts-single")
+  destroy(player, "mtl-single")
 
   local outer, inner = tags.band_of(player.force, tag.tag_number)
 
-  local frame = player.gui.screen.add({ type = "frame", name = "mts-single", direction = "vertical" })
+  local frame = player.gui.screen.add({ type = "frame", name = "mtl-single", direction = "vertical" })
   if kept_location then
     frame.location = kept_location
   else
     frame.auto_center = true
   end
-  titlebar(frame, { "map-tag-scale.panel-title" }, "mts-close-single")
+  titlebar(frame, { "map-tag-layers.panel-title" }, "mtl-close-single")
 
   local body = frame.add({
     type = "frame",
@@ -199,40 +199,40 @@ function M.open_single(player, tag)
 
   -- The single most useful thing the panel can say: what your current view means for this tag.
   -- Two decimal zoom numbers do not tell anyone that, and this updates as you move the map.
-  local status = body.add({ type = "label", name = "mts-status", caption = "" })
+  local status = body.add({ type = "label", name = "mtl-status", caption = "" })
   status.style.top_padding = 6
   status.style.bottom_padding = 2
   M.refresh_status(player, tag.tag_number, status)
 
-  local hint = body.add({ type = "label", caption = { "map-tag-scale.how-to" } })
+  local hint = body.add({ type = "label", caption = { "map-tag-layers.how-to" } })
   hint.style.single_line = false
   hint.style.maximal_width = 420
   hint.style.font_color = { 0.75, 0.75, 0.75 }
   hint.style.bottom_padding = 4
 
-  limit_row(body, { "map-tag-scale.outer-limit" }, { "map-tag-scale.outer-limit-tooltip" },
-    outer, "mts-outer-current", "mts-outer-clear")
-  limit_row(body, { "map-tag-scale.inner-limit" }, { "map-tag-scale.inner-limit-tooltip" },
-    inner, "mts-inner-current", "mts-inner-clear")
+  limit_row(body, { "map-tag-layers.outer-limit" }, { "map-tag-layers.outer-limit-tooltip" },
+    outer, "mtl-outer-current", "mtl-outer-clear")
+  limit_row(body, { "map-tag-layers.inner-limit" }, { "map-tag-layers.inner-limit-tooltip" },
+    inner, "mtl-inner-current", "mtl-inner-clear")
 
   local label_row = body.add({ type = "flow", direction = "horizontal" })
   label_row.style.top_padding = 10
   label_row.style.vertical_align = "center"
   label_row.add({
     type = "checkbox",
-    name = "mts-show-label",
-    caption = { "map-tag-scale.show-label" },
-    tooltip = { "map-tag-scale.show-label-tooltip" },
+    name = "mtl-show-label",
+    caption = { "map-tag-layers.show-label" },
+    tooltip = { "map-tag-layers.show-label-tooltip" },
     state = tags.label_visible(player.force, tag.tag_number),
   })
 
-  local reopen = body.add({ type = "label", caption = { "map-tag-scale.reopen-hint" } })
+  local reopen = body.add({ type = "label", caption = { "map-tag-layers.reopen-hint" } })
   reopen.style.top_padding = 8
   reopen.style.single_line = false
   reopen.style.maximal_width = 420
   reopen.style.font_color = { 0.65, 0.65, 0.65 }
 
-  local error_label = body.add({ type = "label", name = "mts-error", caption = "" })
+  local error_label = body.add({ type = "label", name = "mtl-error", caption = "" })
   error_label.style.font_color = { 1, 0.4, 0.4 }
   error_label.style.top_padding = 4
   error_label.style.single_line = false
@@ -242,13 +242,13 @@ function M.open_single(player, tag)
   local footer = body.add({ type = "flow", direction = "horizontal" })
   footer.style.top_padding = 8
   footer.style.vertical_align = "center"
-  footer.add({ type = "button", name = "mts-reset-single", caption = { "map-tag-scale.reset" } })
+  footer.add({ type = "button", name = "mtl-reset-single", caption = { "map-tag-layers.reset" } })
   local push = footer.add({ type = "empty-widget" })
   push.style.horizontally_stretchable = true
   footer.add({
     type = "button",
-    name = "mts-confirm-single",
-    caption = { "map-tag-scale.confirm" },
+    name = "mtl-confirm-single",
+    caption = { "map-tag-layers.confirm" },
     style = "confirm_button",
   })
 
@@ -270,19 +270,19 @@ end
 
 --- Keep the shortcut bar button lit while the list is open, the way vanilla toggles behave.
 local function set_shortcut(player, state)
-  pcall(function() player.set_shortcut_toggled("map-tag-scale-manager", state) end)
+  pcall(function() player.set_shortcut_toggled("map-tag-layers-manager", state) end)
 end
 
 function M.toggle_manager(player)
-  if player.gui.screen["mts-manager"] then
-    destroy(player, "mts-manager")
+  if player.gui.screen["mtl-manager"] then
+    destroy(player, "mtl-manager")
     set_shortcut(player, false)
     return
   end
 
-  local frame = player.gui.screen.add({ type = "frame", name = "mts-manager", direction = "vertical" })
+  local frame = player.gui.screen.add({ type = "frame", name = "mtl-manager", direction = "vertical" })
   frame.auto_center = true
-  titlebar(frame, { "map-tag-scale.manager-title" }, "mts-close-manager")
+  titlebar(frame, { "map-tag-layers.manager-title" }, "mtl-close-manager")
 
   local body = frame.add({
     type = "frame",
@@ -295,7 +295,7 @@ function M.toggle_manager(player)
 
   local entries = tags.list_for(player.force, player.surface)
   if #entries == 0 then
-    scroll.add({ type = "label", caption = { "map-tag-scale.no-tags" } })
+    scroll.add({ type = "label", caption = { "map-tag-layers.no-tags" } })
   end
 
   table.sort(entries, function(a, b)
@@ -319,27 +319,27 @@ function M.toggle_manager(player)
             and string.format("%s - %s",
               entry.outer_zoom and string.format("%.3f", entry.outer_zoom) or "*",
               entry.inner_zoom and string.format("%.3f", entry.inner_zoom) or "*")
-            or { "map-tag-scale.always-visible" },
+            or { "map-tag-layers.always-visible" },
       })
       band.style.width = 140
 
       local state = row.add({
         type = "label",
-        caption = entry.parked and { "map-tag-scale.hidden-now" } or "",
+        caption = entry.parked and { "map-tag-layers.hidden-now" } or "",
       })
       state.style.width = 70
 
       row.add({
         type = "button",
-        name = "mts-goto-" .. tag.tag_number,
-        caption = { "map-tag-scale.goto" },
-        tooltip = { "map-tag-scale.goto-tooltip" },
+        name = "mtl-goto-" .. tag.tag_number,
+        caption = { "map-tag-layers.goto" },
+        tooltip = { "map-tag-layers.goto-tooltip" },
       })
 
       row.add({
         type = "button",
-        name = "mts-edit-" .. tag.tag_number,
-        caption = { "map-tag-scale.edit" },
+        name = "mtl-edit-" .. tag.tag_number,
+        caption = { "map-tag-layers.edit" },
       })
     end
   end
@@ -360,7 +360,7 @@ local function close_single(player, keep)
     tags.evaluate()
   end
   if storage.open_panel then storage.open_panel[player.index] = nil end
-  destroy(player, "mts-single")
+  destroy(player, "mtl-single")
 end
 
 --- Apply a change and rebuild the panel so its labels match what just happened. A refused band
@@ -384,11 +384,11 @@ local function update_band(player, outer, inner)
   local fresh = storage.open_panel[player.index]
   if fresh then fresh.error = carried end
   if carried then
-    local frame = player.gui.screen["mts-single"]
+    local frame = player.gui.screen["mtl-single"]
     if frame then
-      local slot = find_child(frame, "mts-error")
+      local slot = find_child(frame, "mtl-error")
       if slot then
-        slot.caption = { "map-tag-scale.error-" .. carried }
+        slot.caption = { "map-tag-layers.error-" .. carried }
         slot.visible = true
       end
     end
@@ -403,14 +403,14 @@ function M.on_click(event)
 
   local name = element.name
 
-  if name == "mts-confirm-single" then
+  if name == "mtl-confirm-single" then
     close_single(player, true)
     return
-  elseif name == "mts-close-single" then
+  elseif name == "mtl-close-single" then
     close_single(player, false)
     return
-  elseif name == "mts-close-manager" then
-    destroy(player, "mts-manager")
+  elseif name == "mtl-close-manager" then
+    destroy(player, "mtl-manager")
     set_shortcut(player, false)
     return
   end
@@ -437,7 +437,7 @@ function M.on_click(event)
     end)
 
     if not ok then
-      player.print({ "map-tag-scale.goto-failed", tostring(err) })
+      player.print({ "map-tag-layers.goto-failed", tostring(err) })
     end
     return
   end
@@ -446,7 +446,7 @@ function M.on_click(event)
   if edit then
     local tag = find_tag(player, edit)
     if tag then
-      destroy(player, "mts-manager")
+      destroy(player, "mtl-manager")
       M.open_single(player, tag)
     end
     return
@@ -456,15 +456,15 @@ function M.on_click(event)
   if not ref then return end
   local outer, inner = tags.band_of(player.force, ref.tag_number)
 
-  if name == "mts-outer-current" then
+  if name == "mtl-outer-current" then
     update_band(player, current_zoom(player), inner)
-  elseif name == "mts-outer-clear" then
+  elseif name == "mtl-outer-clear" then
     update_band(player, nil, inner)
-  elseif name == "mts-inner-current" then
+  elseif name == "mtl-inner-current" then
     update_band(player, outer, current_zoom(player))
-  elseif name == "mts-inner-clear" then
+  elseif name == "mtl-inner-clear" then
     update_band(player, outer, nil)
-  elseif name == "mts-reset-single" then
+  elseif name == "mtl-reset-single" then
     update_band(player, nil, nil)
   end
 end
@@ -474,7 +474,7 @@ end
 function M.on_checked(event)
   local element = event.element
   if not (element and element.valid) then return end
-  if element.name ~= "mts-show-label" then return end
+  if element.name ~= "mtl-show-label" then return end
 
   local player = game.get_player(event.player_index)
   if not player then return end
@@ -493,7 +493,7 @@ function M.refresh_open_panels()
   if not storage.open_panel then return end
   for player_index, ref in pairs(storage.open_panel) do
     local player = game.get_player(player_index)
-    if player and player.valid and player.gui.screen["mts-single"] then
+    if player and player.valid and player.gui.screen["mtl-single"] then
       M.refresh_status(player, ref.tag_number)
     end
   end
@@ -505,9 +505,9 @@ function M.on_closed(event)
   local player = game.get_player(event.player_index)
   if not player then return end
 
-  if element.name == "mts-single" then
+  if element.name == "mtl-single" then
     close_single(player, false)
-  elseif element.name == "mts-manager" then
+  elseif element.name == "mtl-manager" then
     element.destroy()
     set_shortcut(player, false)
   end

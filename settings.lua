@@ -11,7 +11,7 @@
 data:extend({
   {
     type = "double-setting",
-    name = "map-tag-scale-size",
+    name = "map-tag-layers-size",
     setting_type = "startup",
     default_value = 1.0,
     minimum_value = 0.25,
@@ -20,7 +20,7 @@ data:extend({
   },
   {
     type = "double-setting",
-    name = "map-tag-scale-max",
+    name = "map-tag-layers-max",
     setting_type = "startup",
     default_value = 1.0,
     minimum_value = 0.25,
@@ -30,7 +30,7 @@ data:extend({
 
   {
     type = "bool-setting",
-    name = "map-tag-scale-panel-after-create",
+    name = "map-tag-layers-panel-after-create",
     setting_type = "runtime-per-user",
     default_value = true,
     order = "b-a",

@@ -6,8 +6,8 @@
 
 local tags = require("tags")
 
-local OUT = "map-tag-scale-selftest.txt"
-local PARKING = "map-tag-scale-hidden"
+local OUT = "map-tag-layers-selftest.txt"
+local PARKING = "map-tag-layers-hidden"
 
 local function run()
   local log_lines = {}

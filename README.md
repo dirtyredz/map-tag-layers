@@ -1,4 +1,4 @@
-# Map Tag Scale
+# Map Tag Layers
 
 **Your map tags were sized for a starter base.**
 
@@ -61,10 +61,10 @@ This repo is the mod folder — `info.json` is at the root, so Factorio loads it
 a junction (no admin rights needed):
 
 ```bash
-cmd /c mklink /J "%APPDATA%\Factorio\mods\map-tag-scale" "C:\path\to\map-tag-scale"
+cmd /c mklink /J "%APPDATA%\Factorio\mods\map-tag-layers" "C:\path\to\map-tag-layers"
 ```
 
-`.\build.ps1` packages `dist\map-tag-scale_{version}.zip` for the mod portal, and refuses to
+`.\build.ps1` packages `dist\map-tag-layers_{version}.zip` for the mod portal, and refuses to
 build while `SELF_TEST` or `DEBUG_DUMP` is enabled in `control.lua`.
 
 Working notes — what's verified against the game versus still assumed — are in

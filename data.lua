@@ -5,7 +5,7 @@
 data:extend({
   {
     type = "custom-input",
-    name = "map-tag-scale-open-manager",
+    name = "map-tag-layers-open-manager",
     key_sequence = "CONTROL + SHIFT + M",
     consuming = "none",
   },
@@ -18,11 +18,11 @@ data:extend({
 data:extend({
   {
     type = "shortcut",
-    name = "map-tag-scale-manager",
+    name = "map-tag-layers-manager",
     action = "lua",
     toggleable = true,
-    associated_control_input = "map-tag-scale-open-manager",
-    order = "m[map-tag-scale]",
+    associated_control_input = "map-tag-layers-open-manager",
+    order = "m[map-tag-layers]",
     -- ShortcutPrototype takes a plain filename here, not a Sprite table. Passing a table fails
     -- with "Value must be a string in property tree at ROOT.shortcut...icon".
     icon = "__base__/graphics/icons/radar.png",

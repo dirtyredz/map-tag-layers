@@ -1,10 +1,10 @@
 {
-  "name": "map-tag-scale",
+  "name": "map-tag-layers",
   "version": "0.1.0",
-  "title": "Map Tag Scale",
+  "title": "Map Tag Layers",
   "author": "Dirtyredz",
   "factorio_version": "2.1",
   "description": "Map tags drawn at a size you can actually read, and a zoom range per tag so each one only shows when you are looking at the right scale. Landmarks when you zoom out, detail when you zoom in, instead of every label at once.",
-  "homepage": "https://github.com/dirtyredz/map-tag-scale",
+  "homepage": "https://github.com/dirtyredz/map-tag-layers",
   "dependencies": ["base >= 2.1.0"]
 }

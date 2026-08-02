@@ -13,7 +13,7 @@
 
 local M = {}
 
-local PARKING_SURFACE = "map-tag-scale-hidden"
+local PARKING_SURFACE = "map-tag-layers-hidden"
 
 --- True while we move a tag ourselves, so the resulting chart tag events can be ignored.
 local suppress = false

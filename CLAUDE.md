@@ -1,4 +1,4 @@
-# map-tag-scale — notes for whoever works on this next
+# map-tag-layers — notes for whoever works on this next
 
 A Factorio mod that makes custom map tags readable on a large map. Not yet published.
 General environment, testing and publishing practice is in the parent folder's
@@ -82,7 +82,7 @@ hard error, which is why `control.lua` requires `dev-selftest` at the top rather
   all — the pin is small but reliably clickable, which some people may prefer to hunting for a
   tag under a large icon.
 - **A vanilla tag is drawn at roughly `draw_text` scale 8.** Measured in game: at base 2.0 a tag
-  had to be set to 4.00x before it matched an untouched one. Hence `map-tag-scale-base` defaults
+  had to be set to 4.00x before it matched an untouched one. Hence `map-tag-layers-base` defaults
   to 8.0, which makes 1.00x genuinely mean "the size vanilla would have drawn it".
 - **Chart mode ignores `render_layer` above 190** (boskid: layers 213–216 also work, the rest do
   not, and chart rendering "wasn't adjusted to support all render layers"). `draw_text` has no
