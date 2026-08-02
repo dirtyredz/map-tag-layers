@@ -69,6 +69,18 @@ a release.
     neither, which is why it is the design.
   - `asteroid-chunk` has no rich text form, so such tags are left alone rather than blanked and
     drawn as nothing.
+- **`tag.icon = nil` does not hide a tag — it draws a generic yellow drop pin.** Confirmed by
+  screenshot. This kills the design the mod was originally built around: blanking the vanilla
+  icon so only our larger copy shows gives you a *pin plus our icon*, which is worse than the
+  overlap it was meant to avoid. `hide-original` therefore defaults **off**, and a resized tag
+  shows the vanilla icon with ours drawn over it.
+- **Renderings are not clickable.** Our icon is decoration; the vanilla tag underneath is the
+  only click target. Combined with the point above, that is why blanking is left available at
+  all — the pin is small but reliably clickable, which some people may prefer to hunting for a
+  tag under a large icon.
+- **A vanilla tag is drawn at roughly `draw_text` scale 8.** Measured in game: at base 2.0 a tag
+  had to be set to 4.00x before it matched an untouched one. Hence `map-tag-scale-base` defaults
+  to 8.0, which makes 1.00x genuinely mean "the size vanilla would have drawn it".
 - **Chart mode ignores `render_layer` above 190** (boskid: layers 213–216 also work, the rest do
   not, and chart rendering "wasn't adjusted to support all render layers"). `draw_text` has no
   `render_layer` parameter, so this does not bite the current design — but it would if anything
@@ -131,15 +143,19 @@ the vanilla dialog but never live inside it.
   **Moot for the current design**, which never reads zoom. Only relevant if something later
   wants genuinely zoom-dependent behaviour, such as tags appearing past a threshold.
 
-## The design fork, if this goes past global sizing
+## How the fork actually resolved
 
-Per-tag scale and zoom-gated visibility both require abandoning the vanilla tag's own rendering
-and drawing chart-mode render objects instead. The cost is real: a rendering is decoration only,
-so you lose click-to-open, pinning, and the map-search integration that indexes tags (added in
-2.0). A hybrid that keeps the real tag and draws a scaled sprite beside it gets both, at the
-price of a doubled icon that cannot be suppressed.
+Per-tag sizing needs our own chart-mode rendering, and the hope was that blanking the vanilla
+icon would leave ours as the only visible thing — keeping the tag alive underneath for search
+and clicking, with no visual duplication.
 
-Decide that deliberately. Global sizing has none of these costs, which is why it shipped first.
+**That does not work**, because a blanked tag renders as a drop pin rather than as nothing. So
+the doubled icon is unavoidable: the vanilla icon stays, ours is drawn over it, and the vanilla
+one remains the click target. Everything the tag gave you — map search, click-to-edit, position
+— still works, which is the part that matters.
+
+Global sizing has none of this awkwardness, which is why it shipped first and why it is still
+the better answer for anyone who just wants all their tags legible.
 
 ## Before publishing
 

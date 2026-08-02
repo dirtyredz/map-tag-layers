@@ -139,7 +139,20 @@ local function run()
     check("scale reads back as 2.0", tags.scale_of(tag) == 2.0)
     check("original icon remembered", record and record.icon and record.icon.name == "iron-plate")
     check("sprite drawn", record and record.render and record.render.valid)
-    check("vanilla icon blanked", tag.icon == nil)
+
+    -- hide-original defaults off: a tag with no icon is drawn as a plain map pin rather than
+    -- being invisible, so blanking it gives you a pin next to our icon. Verified in game.
+    check("vanilla icon kept by default", tag.icon ~= nil)
+
+    -- The blanking path still has to work for anyone who turns it on, in both directions.
+    settings.global["map-tag-scale-hide-original"] = { value = true }
+    tags.refresh(tag)
+    check("icon blanked when the setting is on", tag.icon == nil)
+    check("icon still remembered while blanked", tags.icon_of(tag) ~= nil)
+
+    settings.global["map-tag-scale-hide-original"] = { value = false }
+    tags.refresh(tag)
+    check("icon restored when the setting goes off", tag.icon ~= nil)
 
     -- Resizing again must not lose the remembered icon: the tag's own icon is nil by now, so
     -- a naive re-read would overwrite it with nothing.

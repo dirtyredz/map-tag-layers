@@ -93,6 +93,14 @@ script.on_configuration_changed(function()
   tags.rebuild()
 end)
 
+-- Both the calibration and the hide-original toggle change how every resized tag is drawn, and
+-- the point of making them runtime settings is seeing the result immediately.
+script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
+  if event.setting == "map-tag-scale-base" or event.setting == "map-tag-scale-hide-original" then
+    tags.rebuild()
+  end
+end)
+
 script.on_load(function() end)
 
 return { debug_dump = DEBUG_DUMP }

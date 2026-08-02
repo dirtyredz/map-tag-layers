@@ -56,6 +56,28 @@ function M.can_draw(icon)
   return icon_markup(icon) ~= nil
 end
 
+-- GUI sprite path for a SignalID. Unrelated to chart rendering -- this is for the manager's
+-- rows, where an ordinary sprite element is exactly right.
+local GUI_SPRITE_PREFIX = {
+  item = "item",
+  fluid = "fluid",
+  virtual = "virtual-signal",
+  recipe = "recipe",
+  entity = "entity",
+  quality = "quality",
+  ["space-location"] = "space-location",
+  ["asteroid-chunk"] = "asteroid-chunk",
+}
+
+function M.sprite_path(icon)
+  if not icon or not icon.name then return nil end
+  local prefix = GUI_SPRITE_PREFIX[icon.type or "item"]
+  if not prefix then return nil end
+  local path = prefix .. "/" .. icon.name
+  if not helpers.is_valid_sprite_path(path) then return nil end
+  return path
+end
+
 local function store()
   storage.tags = storage.tags or {}
   return storage.tags
@@ -79,11 +101,32 @@ function M.scale_of(tag)
   return record and record.scale or 1.0
 end
 
+--- The tag's real icon, which lives in our record instead of on the tag itself whenever the
+--- vanilla icon has been blanked.
+function M.icon_of(tag)
+  local record = M.get(tag)
+  if record and record.icon then return record.icon end
+  return tag.valid and tag.icon or nil
+end
+
 local function destroy_render(record)
   if record.render and record.render.valid then
     record.render.destroy()
   end
   record.render = nil
+end
+
+--- Bring the tag's own icon into line with the hide-original setting, in both directions, so
+--- toggling it at runtime does not strand tags as pins.
+local function sync_icon(tag, record)
+  local hide = settings.global["map-tag-scale-hide-original"].value
+  suppress = true
+  if hide and tag.icon then
+    tag.icon = nil
+  elseif not hide and not tag.icon and record.icon then
+    tag.icon = record.icon
+  end
+  suppress = false
 end
 
 --- Draw (or redraw) the sprite for a tag that has a custom size.
@@ -95,7 +138,9 @@ local function draw(tag, record)
 
   -- base calibrates "our icon at size 1.0 looks like a vanilla tag". The constant that governs
   -- vanilla's size is undocumented, so this is a setting rather than a guess baked into code.
-  local base = settings.startup["map-tag-scale-base"].value
+  -- Runtime rather than startup specifically so it can be dialled in against a live map without
+  -- restarting the game between attempts.
+  local base = settings.global["map-tag-scale-base"].value
 
   record.render = rendering.draw_text({
     text = markup,
@@ -152,12 +197,7 @@ function M.set_scale(tag, scale)
     record.scale = scale
   end
 
-  if settings.global["map-tag-scale-hide-original"].value and tag.icon then
-    suppress = true
-    tag.icon = nil
-    suppress = false
-  end
-
+  sync_icon(tag, record)
   draw(tag, record)
 end
 
@@ -170,13 +210,9 @@ function M.refresh(tag)
   -- should be drawing from now on.
   if tag.icon then
     record.icon = tag.icon
-    if settings.global["map-tag-scale-hide-original"].value then
-      suppress = true
-      tag.icon = nil
-      suppress = false
-    end
   end
 
+  sync_icon(tag, record)
   draw(tag, record)
 end
 
@@ -219,6 +255,7 @@ function M.rebuild()
       for tag_number, record in pairs(bucket) do
         local tag = by_number[tag_number]
         if tag then
+          sync_icon(tag, record)
           draw(tag, record)
         else
           destroy_render(record)

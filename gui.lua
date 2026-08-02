@@ -31,9 +31,25 @@ local function find_tag(player, surface_index, tag_number)
   return nil
 end
 
+--- Tags are very often icon-only, so falling back to "(untitled)" makes every row identical and
+--- useless. Coordinates at least tell them apart, and the row carries the icon beside this.
 local function label_for(tag)
   if tag.text and tag.text ~= "" then return tag.text end
-  return { "map-tag-scale.untitled-tag" }
+  return string.format("%d, %d", math.floor(tag.position.x + 0.5), math.floor(tag.position.y + 0.5))
+end
+
+--- The tag's icon as a GUI element, so a row is identifiable at a glance.
+local function add_icon(parent, tag)
+  local path = tags.sprite_path(tags.icon_of(tag))
+  local element
+  if path then
+    element = parent.add({ type = "sprite", sprite = path })
+  else
+    element = parent.add({ type = "empty-widget" })
+  end
+  element.style.width = 32
+  element.style.height = 32
+  return element
 end
 
 local function destroy(player, name)
@@ -69,7 +85,11 @@ function M.open_single(player, tag)
   })
 
   local body = frame.add({ type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical" })
-  body.add({ type = "label", caption = label_for(tag) })
+
+  local heading = body.add({ type = "flow", direction = "horizontal" })
+  heading.style.vertical_align = "center"
+  add_icon(heading, tag)
+  heading.add({ type = "label", caption = label_for(tag) })
 
   local row = body.add({ type = "flow", direction = "horizontal" })
   row.style.vertical_align = "center"
@@ -90,12 +110,26 @@ function M.open_single(player, tag)
 
   row.add({ type = "button", name = "mts-reset-single", caption = { "map-tag-scale.reset" } })
 
+  -- The slider previews live, so without a Confirm the only way out is clicking away, which
+  -- silently keeps whatever you happened to stop dragging on. Confirm keeps; anything else --
+  -- the X, Escape, clicking off -- puts the tag back how it was.
+  local footer = body.add({ type = "flow", direction = "horizontal" })
+  local push = footer.add({ type = "empty-widget" })
+  push.style.horizontally_stretchable = true
+  footer.add({
+    type = "button",
+    name = "mts-confirm-single",
+    caption = { "map-tag-scale.confirm" },
+    style = "confirm_button",
+  })
+
   -- Remembered rather than derived: the tag this panel edits cannot be recovered from the GUI
-  -- element itself, and the player may move the map underneath it.
+  -- element itself, and original_scale is what makes closing without confirming a real cancel.
   storage.open_panel = storage.open_panel or {}
   storage.open_panel[player.index] = {
     surface_index = tag.surface.index,
     tag_number = tag.tag_number,
+    original_scale = scale,
   }
 
   player.opened = frame
@@ -152,8 +186,10 @@ function M.toggle_manager(player)
     local row = scroll.add({ type = "flow", direction = "horizontal" })
     row.style.vertical_align = "center"
 
+    add_icon(row, tag)
+
     local name = row.add({ type = "label", caption = label_for(tag) })
-    name.style.width = 180
+    name.style.width = 150
 
     local slider = row.add({
       type = "slider",
@@ -183,22 +219,55 @@ end
 -- Events
 ----------------------------------------------------------------------------------------------
 
+local function find_child(root, name)
+  if root.name == name then return root end
+  for _, child in pairs(root.children) do
+    local found = find_child(child, name)
+    if found then return found end
+  end
+  return nil
+end
+
+--- Close the single-tag panel. Unless the player confirmed, put the tag back to the size it had
+--- when the panel opened: the slider previews live, so leaving any other way is a cancel.
+local function close_single(player, keep)
+  local ref = storage.open_panel and storage.open_panel[player.index]
+  if ref and not keep then
+    local tag = find_tag(player, ref.surface_index, ref.tag_number)
+    if tag then tags.set_scale(tag, ref.original_scale) end
+  end
+  -- Cleared before destroying, because destroying the opened element fires on_gui_closed and
+  -- would otherwise revert a second time.
+  if storage.open_panel then storage.open_panel[player.index] = nil end
+  destroy(player, "mts-single")
+end
+
 function M.on_click(event)
   local element = event.element
   if not (element and element.valid) then return end
   local player = game.get_player(event.player_index)
   if not player then return end
 
-  if element.name == "mts-close-single" then
-    destroy(player, "mts-single")
+  if element.name == "mts-confirm-single" then
+    close_single(player, true)
+  elseif element.name == "mts-close-single" then
+    close_single(player, false)
   elseif element.name == "mts-close-manager" then
     destroy(player, "mts-manager")
   elseif element.name == "mts-reset-single" then
+    -- Applies immediately like the slider does, and leaves the panel open so it can still be
+    -- confirmed or cancelled.
     local ref = storage.open_panel and storage.open_panel[player.index]
-    if ref then
-      local tag = find_tag(player, ref.surface_index, ref.tag_number)
-      if tag then tags.set_scale(tag, 1.0) end
-      destroy(player, "mts-single")
+    if not ref then return end
+    local tag = find_tag(player, ref.surface_index, ref.tag_number)
+    if tag then tags.set_scale(tag, 1.0) end
+
+    local frame = player.gui.screen["mts-single"]
+    if frame then
+      local slider = find_child(frame, "mts-slider-single")
+      if slider then slider.slider_value = to_steps(1.0) end
+      local value = find_child(frame, "mts-value-single")
+      if value then value.caption = fmt(1.0) end
     end
   end
 end
@@ -239,7 +308,13 @@ end
 function M.on_closed(event)
   local element = event.element
   if not (element and element.valid) then return end
-  if element.name == "mts-single" or element.name == "mts-manager" then
+  local player = game.get_player(event.player_index)
+  if not player then return end
+
+  if element.name == "mts-single" then
+    -- Escape or clicking off. Treated as cancel, not as a silent accept.
+    close_single(player, false)
+  elseif element.name == "mts-manager" then
     element.destroy()
   end
 end

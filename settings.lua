@@ -30,25 +30,33 @@ data:extend({
   -- undocumented, so it is exposed rather than guessed at in code. Adjust once, in game, until
   -- a resized tag at 1.0x matches an untouched one.
   --
-  -- The default is a starting point, not a measurement: this is a draw_text scale, so it is in
-  -- font-size units and nothing about vanilla's 18 tells us what matches.
+  -- 8.0 is measured, not guessed: at base 2.0 the owner found a tag had to be set to 4.00x
+  -- before it matched an untouched one, so vanilla sits at a draw_text scale of 8. That makes
+  -- 1.00x genuinely mean "the size vanilla would have drawn it".
+  --
+  -- Runtime rather than startup so it can be dialled in against a live map, without a restart
+  -- between every attempt.
   {
     type = "double-setting",
     name = "map-tag-scale-base",
-    setting_type = "startup",
-    default_value = 2.0,
+    setting_type = "runtime-global",
+    default_value = 8.0,
     minimum_value = 0.05,
     maximum_value = 20.0,
     order = "b-a",
   },
 
-  -- Blanking the vanilla icon is what stops a resized tag from showing two icons at once. If
-  -- an icon-less tag turns out to be awkward to click, turn this off and accept the overlap.
+  -- Defaults off, and it is not the obvious choice.
+  --
+  -- Blanking the vanilla icon looks like it should hide the original so only our larger copy
+  -- shows. It does not: a tag with no icon renders as a generic yellow drop pin, so you get a
+  -- pin *and* our icon, which is worse than the overlap it was meant to avoid. Confirmed in
+  -- game. Left in as a setting because the pin is at least a reliable click target.
   {
     type = "bool-setting",
     name = "map-tag-scale-hide-original",
     setting_type = "runtime-global",
-    default_value = true,
+    default_value = false,
     order = "c-a",
   },
 
