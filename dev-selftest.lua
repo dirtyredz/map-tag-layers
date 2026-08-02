@@ -160,6 +160,35 @@ local function run()
 
   ----------------------------------------------------------------------------------------------
   note("")
+  note("home surface tracking:")
+  ----------------------------------------------------------------------------------------------
+  -- "Go to" must send the player to where the tag lives, not to where it is hiding. A parked tag
+  -- sits on a 1x1 parking surface, so reading tag.surface would drop them onto an empty world.
+
+  local travelled = new_tag(64, 64, "home surface")
+  if not travelled then
+    note("  FAIL could not create the tag")
+    failures = failures + 1
+  else
+    tags.set_band(travelled, 0.1, 0.5)
+    check("home surface is the real one while visible",
+      tags.home_surface_of(force, travelled.tag_number) == surface)
+
+    -- Park it the way evaluate() would, then confirm the home surface still reads correctly.
+    travelled.surface = parking
+    local record = tags.get(force, travelled.tag_number)
+    record.parked = true
+    check("home surface survives parking",
+      tags.home_surface_of(force, travelled.tag_number) == surface)
+    check("the tag really is elsewhere", travelled.surface == parking)
+
+    tags.forget(force, travelled.tag_number)
+    check("forget brings a parked tag home", travelled.valid and travelled.surface == surface)
+    travelled.destroy()
+  end
+
+  ----------------------------------------------------------------------------------------------
+  note("")
   note("stranded tag recovery:")
   ----------------------------------------------------------------------------------------------
   -- A tag parked by a version of the mod that no longer has a record for it would otherwise sit

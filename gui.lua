@@ -317,6 +317,13 @@ function M.toggle_manager(player)
 
       row.add({
         type = "button",
+        name = "mts-goto-" .. tag.tag_number,
+        caption = { "map-tag-scale.goto" },
+        tooltip = { "map-tag-scale.goto-tooltip" },
+      })
+
+      row.add({
+        type = "button",
         name = "mts-edit-" .. tag.tag_number,
         caption = { "map-tag-scale.edit" },
       })
@@ -391,6 +398,33 @@ function M.on_click(event)
   elseif name == "mts-close-manager" then
     destroy(player, "mts-manager")
     set_shortcut(player, false)
+    return
+  end
+
+  local goto_number = tonumber(name:match("^mts%-goto%-(%d+)$"))
+  if goto_number then
+    local tag = find_tag(player, goto_number)
+    if not tag then return end
+
+    -- home_surface_of rather than tag.surface: a hidden tag is sitting on the parking surface,
+    -- and following it there would drop the player onto an empty 1x1 world.
+    local surface = tags.home_surface_of(player.force, goto_number) or tag.surface
+    local position = tag.position
+
+    -- The remote controller is how 2.x moves the view to a position; zoom_to_world and open_map
+    -- are 1.1 API and no longer exist. Guarded because not every controller can be swapped out
+    -- of -- an editor or a cutscene will refuse.
+    local ok, err = pcall(function()
+      player.set_controller({
+        type = defines.controllers.remote,
+        position = position,
+        surface = surface,
+      })
+    end)
+
+    if not ok then
+      player.print({ "map-tag-scale.goto-failed", tostring(err) })
+    end
     return
   end
 

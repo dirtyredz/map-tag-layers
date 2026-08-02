@@ -52,6 +52,19 @@ function M.band_of(force, tag_number)
   return record.outer_zoom, record.inner_zoom
 end
 
+--- The surface a tag belongs to, which is *not* `tag.surface` while it is parked -- that would
+--- send anyone following it to the hidden parking surface.
+function M.home_surface_of(force, tag_number)
+  local record = M.get(force, tag_number)
+  if record and record.parked then
+    return game.surfaces[record.home_surface_index]
+  end
+  if record and record.tag and record.tag.valid then
+    return record.tag.surface
+  end
+  return nil
+end
+
 --- Would this tag be shown at the given zoom? Used by the panel to tell the player what their
 --- current view means, which is far easier to understand than two decimal numbers.
 function M.shows_at(force, tag_number, zoom)
