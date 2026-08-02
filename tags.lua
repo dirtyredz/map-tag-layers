@@ -52,6 +52,17 @@ function M.band_of(force, tag_number)
   return record.outer_zoom, record.inner_zoom
 end
 
+--- Would this tag be shown at the given zoom? Used by the panel to tell the player what their
+--- current view means, which is far easier to understand than two decimal numbers.
+function M.shows_at(force, tag_number, zoom)
+  local record = M.get(force, tag_number)
+  if not record then return true end
+  if not zoom then return true end
+  if record.outer_zoom and zoom < record.outer_zoom then return false end
+  if record.inner_zoom and zoom > record.inner_zoom then return false end
+  return true
+end
+
 ----------------------------------------------------------------------------------------------
 -- Parking
 ----------------------------------------------------------------------------------------------

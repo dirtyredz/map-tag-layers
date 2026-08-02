@@ -74,6 +74,12 @@ script.on_event("map-tag-scale-open-manager", function(event)
   if player then gui.toggle_manager(player) end
 end)
 
+script.on_event(defines.events.on_lua_shortcut, function(event)
+  if event.prototype_name ~= "map-tag-scale-manager" then return end
+  local player = game.get_player(event.player_index)
+  if player then gui.toggle_manager(player) end
+end)
+
 ----------------------------------------------------------------------------------------------
 -- Zoom polling
 ----------------------------------------------------------------------------------------------
@@ -82,6 +88,8 @@ script.on_nth_tick(POLL_INTERVAL, function()
   if storage.bands and next(storage.bands) then
     tags.evaluate()
   end
+  -- Cheap no-op unless a panel is open, and what makes its "at this zoom" line track the map.
+  gui.refresh_open_panels()
 end)
 
 ----------------------------------------------------------------------------------------------

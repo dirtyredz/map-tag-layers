@@ -28,10 +28,16 @@ Give a tag an **outer limit** and it vanishes once you zoom further out than tha
 **inner limit** and it vanishes once you zoom further in. Set one, both, or neither.
 
 Place or edit a tag as normal, and a panel appears when you hit Confirm. You don't type zoom
-numbers — you zoom the map to where the tag should disappear and press **Use current**.
+numbers — you zoom the map to where the tag should disappear and press **Use current**. A line
+at the top says whether the tag is shown or hidden at your current view, and it updates as you
+move the map, so you can see what a limit does rather than working it out from numbers.
 
-Press **Ctrl+Shift+M** for a list of every tag on the surface, what its limits are, and whether
-it's hidden right now.
+**For a tag you made earlier**, click the **Map tag visibility** button in the shortcut bar, or
+press **Ctrl+Shift+M**. That lists every tag on the surface with its limits and whether it's
+hidden right now, and each row has an Edit button.
+
+> The panel can only open by itself when a tag is actually created or changed — the game gives
+> mods no way to know you opened one and closed it unchanged. That's what the list is for.
 
 A hidden tag is never deleted. It's moved somewhere out of the way and moved back, so it keeps
 its icon, its text and its identity the whole time — and when it's visible it's an ordinary tag

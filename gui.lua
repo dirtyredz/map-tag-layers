@@ -98,19 +98,58 @@ end
 -- Panel for a single tag
 ----------------------------------------------------------------------------------------------
 
+--- Set the live "at this zoom" line. Called when the panel is built and again from the poll, so
+--- moving the map updates it without the player having to reopen anything.
+function M.refresh_status(player, tag_number, element)
+  element = element or (player.gui.screen["mts-single"]
+      and find_child(player.gui.screen["mts-single"], "mts-status"))
+  if not (element and element.valid) then return end
+
+  local zoom = current_zoom(player)
+  if not zoom then
+    element.caption = { "map-tag-scale.zoom-unavailable" }
+    element.style.font_color = { 0.8, 0.8, 0.8 }
+    return
+  end
+
+  local outer, inner = tags.band_of(player.force, tag_number)
+  if not outer and not inner then
+    element.caption = { "map-tag-scale.status-always" }
+    element.style.font_color = { 0.8, 0.8, 0.8 }
+    return
+  end
+
+  if tags.shows_at(player.force, tag_number, zoom) then
+    element.caption = { "map-tag-scale.status-visible" }
+    element.style.font_color = { 0.5, 0.9, 0.5 }
+  else
+    element.caption = { "map-tag-scale.status-hidden" }
+    element.style.font_color = { 0.95, 0.6, 0.4 }
+  end
+end
+
 local function limit_row(parent, caption, tooltip, value, set_name, clear_name)
   local row = parent.add({ type = "flow", direction = "horizontal" })
   row.style.vertical_align = "center"
-  row.style.top_padding = 4
+  row.style.top_padding = 6
 
   local label = row.add({ type = "label", caption = caption, tooltip = tooltip })
-  label.style.width = 150
+  label.style.width = 210
 
-  local value_label = row.add({ type = "label", caption = fmt_zoom(value) })
-  value_label.style.width = 60
+  -- "not set" reads as a state; a bare number reads as noise. The number is kept as a tooltip
+  -- for anyone who wants it rather than being the primary thing on screen.
+  local value_label = row.add({
+    type = "label",
+    caption = value and { "map-tag-scale.limit-set" } or { "map-tag-scale.not-set" },
+    tooltip = value and string.format("zoom %.3f", value) or nil,
+  })
+  value_label.style.width = 80
+  if value then value_label.style.font_color = { 0.6, 0.9, 0.6 } end
 
   row.add({ type = "button", name = set_name, caption = { "map-tag-scale.use-current" } })
-  row.add({ type = "button", name = clear_name, caption = { "map-tag-scale.clear" } })
+
+  local clear = row.add({ type = "button", name = clear_name, caption = { "map-tag-scale.clear" } })
+  clear.enabled = value ~= nil
 end
 
 function M.open_single(player, tag)
@@ -136,18 +175,29 @@ function M.open_single(player, tag)
   add_icon(heading, tag)
   heading.add({ type = "label", caption = label_for(tag) })
 
-  local zoom = current_zoom(player)
-  local hint = body.add({
-    type = "label",
-    caption = zoom and { "map-tag-scale.current-zoom", string.format("%.3f", zoom) }
-        or { "map-tag-scale.zoom-unavailable" },
-  })
-  hint.style.top_padding = 4
+  -- The single most useful thing the panel can say: what your current view means for this tag.
+  -- Two decimal zoom numbers do not tell anyone that, and this updates as you move the map.
+  local status = body.add({ type = "label", name = "mts-status", caption = "" })
+  status.style.top_padding = 6
+  status.style.bottom_padding = 2
+  M.refresh_status(player, tag.tag_number, status)
+
+  local hint = body.add({ type = "label", caption = { "map-tag-scale.how-to" } })
+  hint.style.single_line = false
+  hint.style.maximal_width = 420
+  hint.style.font_color = { 0.75, 0.75, 0.75 }
+  hint.style.bottom_padding = 4
 
   limit_row(body, { "map-tag-scale.outer-limit" }, { "map-tag-scale.outer-limit-tooltip" },
     outer, "mts-outer-current", "mts-outer-clear")
   limit_row(body, { "map-tag-scale.inner-limit" }, { "map-tag-scale.inner-limit-tooltip" },
     inner, "mts-inner-current", "mts-inner-clear")
+
+  local reopen = body.add({ type = "label", caption = { "map-tag-scale.reopen-hint" } })
+  reopen.style.top_padding = 8
+  reopen.style.single_line = false
+  reopen.style.maximal_width = 420
+  reopen.style.font_color = { 0.65, 0.65, 0.65 }
 
   local error_label = body.add({ type = "label", name = "mts-error", caption = "" })
   error_label.style.font_color = { 1, 0.4, 0.4 }
@@ -341,6 +391,17 @@ function M.on_click(event)
     update_band(player, outer, nil)
   elseif name == "mts-reset-single" then
     update_band(player, nil, nil)
+  end
+end
+
+--- Driven from the poll so the status line follows the map while the panel is open.
+function M.refresh_open_panels()
+  if not storage.open_panel then return end
+  for player_index, ref in pairs(storage.open_panel) do
+    local player = game.get_player(player_index)
+    if player and player.valid and player.gui.screen["mts-single"] then
+      M.refresh_status(player, ref.tag_number)
+    end
   end
 end
 
