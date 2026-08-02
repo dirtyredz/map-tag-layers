@@ -130,6 +130,31 @@ local function run()
     note("  FAIL could not create a chart tag - rest of lifecycle skipped")
     failures = failures + 1
   else
+    -- Ground truth on what a chart tag actually exposes in *this build*, rather than trusting
+    -- the docs. The question "is per-tag sizing genuinely impossible or merely undocumented"
+    -- keeps coming back, so probe the live object.
+    --
+    -- Reading an absent key on a LuaObject raises, so a successful read is evidence a member
+    -- exists. The known-good names are controls: if they did not pass, the probe would be
+    -- proving nothing.
+    note("")
+    note("chart tag member probe:")
+
+    local ok_help = pcall(function() return tag.help() end)
+    note("  help() available: %s", tostring(ok_help))
+
+    for _, field in ipairs({ "scale", "size", "icon_scale", "icon_size", "zoom",
+                             "render_scale", "width", "radius" }) do
+      local ok, value = pcall(function() return tag[field] end)
+      note("  candidate tag.%-12s exists=%-5s value=%s", field, tostring(ok), tostring(value))
+    end
+
+    for _, field in ipairs({ "icon", "text", "tag_number", "position" }) do
+      local ok = pcall(function() return tag[field] end)
+      note("  control   tag.%-12s exists=%-5s", field, tostring(ok))
+    end
+    note("")
+
     check("tag created with an icon", tag.icon ~= nil)
     check("untouched tag reports scale 1.0", tags.scale_of(tag) == 1.0)
 

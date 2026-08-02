@@ -94,6 +94,32 @@ a release.
   [t=133010](https://forums.factorio.com/viewtopic.php?t=133010)) have **zero developer
   replies**, so the mod is not about to be made redundant.
 
+## Per-tag size on a *clickable* marker is impossible — four avenues, all closed
+
+This question keeps coming back, so here is the full case rather than a doc citation.
+
+1. **No size member exists on the live object.** Probed against running 2.1.12 by reading
+   candidate keys off a real tag (`dev-selftest.lua` keeps the probe). `scale`, `size`,
+   `icon_scale`, `icon_size`, `zoom`, `render_scale`, `width` and `radius` all raise
+   "LuaCustomChartTag doesn't contain key ...", while `icon`, `text`, `tag_number` and
+   `position` read fine as controls. `help()` does not exist on this class. So the absence is
+   the engine's, not the documentation's.
+2. **Renderings cannot be clicked.** There is no click event for a `LuaRenderObject` in any
+   form. Anything we draw is decoration by construction.
+3. **Display panels are not a loophole.** They are the only other vanilla thing that puts a
+   per-entity icon on the map, and `DisplayPanelPrototype` has no chart/map icon scale property
+   — only `sprites`, text and circuit fields. The changelog also calls what they produce
+   "display panel chart tags", i.e. the same globally-sized marker.
+4. **Clustering several tags into a bigger blob fails geometrically.** A tag holds a constant
+   *screen* size while tag positions are fixed in *world* space, so a group tiled to look like
+   one large icon at a given zoom scatters when you zoom in and overlaps when you zoom out.
+   There is no spacing that holds at more than one zoom level.
+
+**What does work: the global constants.** Because vanilla itself draws the tag, the click target
+grows with the icon — confirmed in game by the owner. That is the only mechanism where size and
+clickability move together, which makes it the answer for legibility, with per-tag rendering
+useful only as emphasis on top of an already-clickable tag.
+
 ## The vanilla tag popup cannot be extended — verified, stop re-checking
 
 The obvious design is a size control inside the dialog you get when clicking a tag ("Tag
