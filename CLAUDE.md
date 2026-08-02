@@ -186,13 +186,20 @@ That second point is the same wall as every other approach: **only the global co
 size and clickability together.** The difference is that here the icon *is* the tag rather than
 a separate drawing, so the hitbox at least sits under the middle of what you see.
 
-Practical consequence: the sane combination is global scale for a comfortable click target,
-with per-tag icon scale layered on for emphasis. Per-tag icon scale is not a substitute for the
-global setting.
+**Decision: not built.** The owner weighed it and chose to stay with the global setting, which
+already gives size and clickability together. The probe signals were removed once they had
+answered the question. Two costs it would have carried, if it is ever reconsidered:
 
-Untested and important before building this for real: **what happens to a tag whose icon
-prototype no longer exists** because the mod was removed. Everything else here is
-non-destructive; that would not be.
+- A big twin is needed per icon anyone might tag with — items, fluids, signals, recipes — so
+  potentially a couple of thousand extra prototypes for a cosmetic feature. `hidden` on
+  `PrototypeBase` would at least keep them out of the signal picker.
+- **It would make the mod unsafe to remove.** Tags would reference prototypes that only exist
+  while it is installed. Everything the mod does today is non-destructive; that would not be,
+  and the behaviour was never tested.
+
+This is why per-tag size keeps failing: three separate mechanisms — drawn renderings, per-icon
+scale, and the tag itself — and in every one the hitbox stays whatever the global constants say.
+**Only the global constants move size and clickability together.** Treat that as settled.
 
 ## Per-tag *sizing* was built and then removed — do not rebuild it
 
