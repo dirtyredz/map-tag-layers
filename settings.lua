@@ -30,9 +30,15 @@ data:extend({
   -- undocumented, so it is exposed rather than guessed at in code. Adjust once, in game, until
   -- a resized tag at 1.0x matches an untouched one.
   --
-  -- 8.0 is measured, not guessed: at base 2.0 the owner found a tag had to be set to 4.00x
-  -- before it matched an untouched one, so vanilla sits at a draw_text scale of 8. That makes
-  -- 1.00x genuinely mean "the size vanilla would have drawn it".
+  -- 4.0, from two owner measurements once the settings-persistence trap is accounted for.
+  --
+  -- They reported "4.00x matches an untouched tag" while this was still a startup setting. The
+  -- default had been raised 1.0 -> 2.0 by then, but a persisted mod-settings.dat means an
+  -- existing save keeps the *old* default -- so their base was still 1.0, and 4.00x meant a
+  -- draw_text scale of 4, not 8. Setting the default to 8 then made 1.50x land at 12, which
+  -- they reported as far too big; three times vanilla is exactly what that would look like.
+  --
+  -- Both observations agree on vanilla sitting near scale 4. Still worth confirming by eye.
   --
   -- Runtime rather than startup so it can be dialled in against a live map, without a restart
   -- between every attempt.
@@ -40,7 +46,7 @@ data:extend({
     type = "double-setting",
     name = "map-tag-scale-base",
     setting_type = "runtime-global",
-    default_value = 8.0,
+    default_value = 4.0,
     minimum_value = 0.05,
     maximum_value = 20.0,
     order = "b-a",

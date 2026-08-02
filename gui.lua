@@ -108,14 +108,21 @@ function M.open_single(player, tag)
   local value = row.add({ type = "label", name = "mts-value-single", caption = fmt(scale) })
   value.style.width = 50
 
-  row.add({ type = "button", name = "mts-reset-single", caption = { "map-tag-scale.reset" } })
-
+  -- Both buttons belong on one row: Reset floating at the end of the slider row left Confirm
+  -- stranded below it, misaligned against nothing.
+  --
   -- The slider previews live, so without a Confirm the only way out is clicking away, which
   -- silently keeps whatever you happened to stop dragging on. Confirm keeps; anything else --
   -- the X, Escape, clicking off -- puts the tag back how it was.
   local footer = body.add({ type = "flow", direction = "horizontal" })
+  footer.style.top_padding = 8
+  footer.style.vertical_align = "center"
+
+  footer.add({ type = "button", name = "mts-reset-single", caption = { "map-tag-scale.reset" } })
+
   local push = footer.add({ type = "empty-widget" })
   push.style.horizontally_stretchable = true
+
   footer.add({
     type = "button",
     name = "mts-confirm-single",
