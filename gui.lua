@@ -1,47 +1,41 @@
 -- The vanilla tag dialog cannot be extended -- no anchor, no open event, no way to read which
--- tag is open (CLAUDE.md has the four checks). So per-tag sizing is offered two ways, both
--- built on the chart tag events, which fire on Confirm:
+-- tag is open (CLAUDE.md has the four checks). So the band controls live in a panel that opens
+-- on the tag you just confirmed, plus a manager for tags made earlier.
 --
---   * a small panel that opens on the tag you just placed or edited
---   * a manager listing every tag on the surface, for tags made earlier
---
--- Sliders are in steps of 0.25 between 0.25x and 8x. The slider is integer-valued underneath
--- because LuaGuiElement sliders deal in whole steps more predictably than fractions.
+-- Limits are set with "use current zoom" rather than by typing a number. A raw zoom value means
+-- nothing to anyone -- you would be guessing at figures like 0.14 -- whereas "zoom to where you
+-- want it to vanish, then press the button" needs no explanation and cannot be set wrongly.
 
 local tags = require("tags")
 
 local M = {}
 
-local STEP = 0.25
-local MIN_STEP, MAX_STEP = 1, 32 -- 0.25x .. 8x
-
-local function to_steps(scale) return math.floor(scale / STEP + 0.5) end
-local function from_steps(steps) return steps * STEP end
-
-local function fmt(scale) return string.format("%.2fx", scale) end
-
---- Chart tags have no lookup by number, so scan the surface. Only called from GUI code, which
---- is a human-speed event.
-local function find_tag(player, surface_index, tag_number)
-  local surface = game.surfaces[surface_index]
-  if not surface then return nil end
-  for _, tag in pairs(player.force.find_chart_tags(surface)) do
-    if tag.tag_number == tag_number then return tag end
-  end
-  return nil
+local function fmt_zoom(zoom)
+  if not zoom then return { "map-tag-scale.not-set" } end
+  return string.format("%.3f", zoom)
 end
 
---- Tags are very often icon-only, so falling back to "(untitled)" makes every row identical and
---- useless. Coordinates at least tell them apart, and the row carries the icon beside this.
 local function label_for(tag)
   if tag.text and tag.text ~= "" then return tag.text end
   return string.format("%d, %d", math.floor(tag.position.x + 0.5), math.floor(tag.position.y + 0.5))
 end
 
---- The tag's icon as a GUI element, so a row is identifiable at a glance.
 local function add_icon(parent, tag)
-  local path = tags.sprite_path(tags.icon_of(tag))
+  local icon = tag.valid and tag.icon or nil
   local element
+  local path
+  if icon and icon.name then
+    local prefix = ({
+      item = "item", fluid = "fluid", virtual = "virtual-signal", recipe = "recipe",
+      entity = "entity", quality = "quality", ["space-location"] = "space-location",
+      ["asteroid-chunk"] = "asteroid-chunk",
+    })[icon.type or "item"]
+    if prefix then
+      local candidate = prefix .. "/" .. icon.name
+      if helpers.is_valid_sprite_path(candidate) then path = candidate end
+    end
+  end
+
   if path then
     element = parent.add({ type = "sprite", sprite = path })
   else
@@ -57,72 +51,101 @@ local function destroy(player, name)
   if existing then existing.destroy() end
 end
 
+local function current_zoom(player)
+  local ok, zoom = pcall(function() return player.zoom end)
+  if ok and type(zoom) == "number" then return zoom end
+  return nil
+end
+
+--- Chart tags have no lookup by number. Human-speed code only.
+local function find_tag(player, tag_number)
+  local record = tags.get(player.force, tag_number)
+  if record and record.tag and record.tag.valid then return record.tag end
+
+  for _, surface in pairs(game.surfaces) do
+    for _, tag in pairs(player.force.find_chart_tags(surface)) do
+      if tag.tag_number == tag_number then return tag end
+    end
+  end
+  return nil
+end
+
+local function titlebar(frame, caption, close_name)
+  local bar = frame.add({ type = "flow", direction = "horizontal" })
+  bar.add({ type = "label", caption = caption, style = "frame_title" })
+  local filler = bar.add({ type = "empty-widget", style = "draggable_space_header" })
+  filler.style.horizontally_stretchable = true
+  filler.style.height = 24
+  bar.drag_target = frame
+  bar.add({
+    type = "sprite-button",
+    name = close_name,
+    sprite = "utility/close",
+    style = "frame_action_button",
+  })
+end
+
 ----------------------------------------------------------------------------------------------
 -- Panel for a single tag
 ----------------------------------------------------------------------------------------------
 
+local function limit_row(parent, caption, tooltip, value, set_name, clear_name)
+  local row = parent.add({ type = "flow", direction = "horizontal" })
+  row.style.vertical_align = "center"
+  row.style.top_padding = 4
+
+  local label = row.add({ type = "label", caption = caption, tooltip = tooltip })
+  label.style.width = 150
+
+  local value_label = row.add({ type = "label", caption = fmt_zoom(value) })
+  value_label.style.width = 60
+
+  row.add({ type = "button", name = set_name, caption = { "map-tag-scale.use-current" } })
+  row.add({ type = "button", name = clear_name, caption = { "map-tag-scale.clear" } })
+end
+
 function M.open_single(player, tag)
+  local ref = storage.open_panel and storage.open_panel[player.index]
+  local same_tag = ref and ref.tag_number == tag.tag_number
+
   destroy(player, "mts-single")
 
-  local frame = player.gui.screen.add({
+  local outer, inner = tags.band_of(player.force, tag.tag_number)
+
+  local frame = player.gui.screen.add({ type = "frame", name = "mts-single", direction = "vertical" })
+  frame.auto_center = true
+  titlebar(frame, { "map-tag-scale.panel-title" }, "mts-close-single")
+
+  local body = frame.add({
     type = "frame",
-    name = "mts-single",
+    style = "inside_shallow_frame_with_padding",
     direction = "vertical",
   })
-  frame.auto_center = true
-
-  local titlebar = frame.add({ type = "flow", direction = "horizontal" })
-  titlebar.add({ type = "label", caption = { "map-tag-scale.panel-title" }, style = "frame_title" })
-  local filler = titlebar.add({ type = "empty-widget", style = "draggable_space_header" })
-  filler.style.horizontally_stretchable = true
-  filler.style.height = 24
-  titlebar.drag_target = frame
-  titlebar.add({
-    type = "sprite-button",
-    name = "mts-close-single",
-    sprite = "utility/close",
-    style = "frame_action_button",
-  })
-
-  local body = frame.add({ type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical" })
 
   local heading = body.add({ type = "flow", direction = "horizontal" })
   heading.style.vertical_align = "center"
   add_icon(heading, tag)
   heading.add({ type = "label", caption = label_for(tag) })
 
-  local row = body.add({ type = "flow", direction = "horizontal" })
-  row.style.vertical_align = "center"
-
-  local scale = tags.scale_of(tag)
-  local slider = row.add({
-    type = "slider",
-    name = "mts-slider-single",
-    minimum_value = MIN_STEP,
-    maximum_value = MAX_STEP,
-    value = to_steps(scale),
-    value_step = 1,
+  local zoom = current_zoom(player)
+  local hint = body.add({
+    type = "label",
+    caption = zoom and { "map-tag-scale.current-zoom", string.format("%.3f", zoom) }
+        or { "map-tag-scale.zoom-unavailable" },
   })
-  slider.style.width = 200
+  hint.style.top_padding = 4
 
-  local value = row.add({ type = "label", name = "mts-value-single", caption = fmt(scale) })
-  value.style.width = 50
+  limit_row(body, { "map-tag-scale.outer-limit" }, { "map-tag-scale.outer-limit-tooltip" },
+    outer, "mts-outer-current", "mts-outer-clear")
+  limit_row(body, { "map-tag-scale.inner-limit" }, { "map-tag-scale.inner-limit-tooltip" },
+    inner, "mts-inner-current", "mts-inner-clear")
 
-  -- Both buttons belong on one row: Reset floating at the end of the slider row left Confirm
-  -- stranded below it, misaligned against nothing.
-  --
-  -- The slider previews live, so without a Confirm the only way out is clicking away, which
-  -- silently keeps whatever you happened to stop dragging on. Confirm keeps; anything else --
-  -- the X, Escape, clicking off -- puts the tag back how it was.
   local footer = body.add({ type = "flow", direction = "horizontal" })
   footer.style.top_padding = 8
   footer.style.vertical_align = "center"
-
   footer.add({ type = "button", name = "mts-reset-single", caption = { "map-tag-scale.reset" } })
-
   local push = footer.add({ type = "empty-widget" })
   push.style.horizontally_stretchable = true
-
   footer.add({
     type = "button",
     name = "mts-confirm-single",
@@ -130,20 +153,20 @@ function M.open_single(player, tag)
     style = "confirm_button",
   })
 
-  -- Remembered rather than derived: the tag this panel edits cannot be recovered from the GUI
-  -- element itself, and original_scale is what makes closing without confirming a real cancel.
   storage.open_panel = storage.open_panel or {}
   storage.open_panel[player.index] = {
-    surface_index = tag.surface.index,
     tag_number = tag.tag_number,
-    original_scale = scale,
+    -- Captured once, so reopening the panel to refresh its labels does not overwrite what
+    -- cancelling should return to.
+    original_outer = same_tag and ref.original_outer or outer,
+    original_inner = same_tag and ref.original_inner or inner,
   }
 
   player.opened = frame
 end
 
 ----------------------------------------------------------------------------------------------
--- Manager, listing every tag on the surface
+-- Manager
 ----------------------------------------------------------------------------------------------
 
 function M.toggle_manager(player)
@@ -152,34 +175,20 @@ function M.toggle_manager(player)
     return
   end
 
-  local frame = player.gui.screen.add({
+  local frame = player.gui.screen.add({ type = "frame", name = "mts-manager", direction = "vertical" })
+  frame.auto_center = true
+  titlebar(frame, { "map-tag-scale.manager-title" }, "mts-close-manager")
+
+  local body = frame.add({
     type = "frame",
-    name = "mts-manager",
+    style = "inside_shallow_frame_with_padding",
     direction = "vertical",
   })
-  frame.auto_center = true
-
-  local titlebar = frame.add({ type = "flow", direction = "horizontal" })
-  titlebar.add({ type = "label", caption = { "map-tag-scale.manager-title" }, style = "frame_title" })
-  local filler = titlebar.add({ type = "empty-widget", style = "draggable_space_header" })
-  filler.style.horizontally_stretchable = true
-  filler.style.height = 24
-  titlebar.drag_target = frame
-  titlebar.add({
-    type = "sprite-button",
-    name = "mts-close-manager",
-    sprite = "utility/close",
-    style = "frame_action_button",
-  })
-
-  local body = frame.add({ type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical" })
   local scroll = body.add({ type = "scroll-pane", direction = "vertical" })
   scroll.style.maximal_height = 400
-  scroll.style.minimal_width = 460
+  scroll.style.minimal_width = 520
 
-  local surface = player.surface
-  local entries = tags.all_for_force(player.force, surface)
-
+  local entries = tags.list_for(player.force, player.surface)
   if #entries == 0 then
     scroll.add({ type = "label", caption = { "map-tag-scale.no-tags" } })
   end
@@ -190,34 +199,38 @@ function M.toggle_manager(player)
 
   for _, entry in pairs(entries) do
     local tag = entry.tag
-    local row = scroll.add({ type = "flow", direction = "horizontal" })
-    row.style.vertical_align = "center"
+    if tag.valid then
+      local row = scroll.add({ type = "flow", direction = "horizontal" })
+      row.style.vertical_align = "center"
 
-    add_icon(row, tag)
+      add_icon(row, tag)
 
-    local name = row.add({ type = "label", caption = label_for(tag) })
-    name.style.width = 150
+      local name = row.add({ type = "label", caption = label_for(tag) })
+      name.style.width = 160
 
-    local slider = row.add({
-      type = "slider",
-      name = "mts-row-slider-" .. tag.tag_number,
-      minimum_value = MIN_STEP,
-      maximum_value = MAX_STEP,
-      value = to_steps(entry.scale),
-      value_step = 1,
-    })
-    slider.style.width = 180
+      local band = row.add({
+        type = "label",
+        caption = (entry.outer_zoom or entry.inner_zoom)
+            and string.format("%s - %s",
+              entry.outer_zoom and string.format("%.3f", entry.outer_zoom) or "*",
+              entry.inner_zoom and string.format("%.3f", entry.inner_zoom) or "*")
+            or { "map-tag-scale.always-visible" },
+      })
+      band.style.width = 140
 
-    local value = row.add({
-      type = "label",
-      name = "mts-row-value-" .. tag.tag_number,
-      caption = fmt(entry.scale),
-    })
-    value.style.width = 50
+      local state = row.add({
+        type = "label",
+        caption = entry.parked and { "map-tag-scale.hidden-now" } or "",
+      })
+      state.style.width = 70
+
+      row.add({
+        type = "button",
+        name = "mts-edit-" .. tag.tag_number,
+        caption = { "map-tag-scale.edit" },
+      })
+    end
   end
-
-  storage.manager_surface = storage.manager_surface or {}
-  storage.manager_surface[player.index] = surface.index
 
   player.opened = frame
 end
@@ -226,27 +239,27 @@ end
 -- Events
 ----------------------------------------------------------------------------------------------
 
-local function find_child(root, name)
-  if root.name == name then return root end
-  for _, child in pairs(root.children) do
-    local found = find_child(child, name)
-    if found then return found end
-  end
-  return nil
-end
-
---- Close the single-tag panel. Unless the player confirmed, put the tag back to the size it had
---- when the panel opened: the slider previews live, so leaving any other way is a cancel.
 local function close_single(player, keep)
   local ref = storage.open_panel and storage.open_panel[player.index]
   if ref and not keep then
-    local tag = find_tag(player, ref.surface_index, ref.tag_number)
-    if tag then tags.set_scale(tag, ref.original_scale) end
+    local tag = find_tag(player, ref.tag_number)
+    if tag then tags.set_band(tag, ref.original_outer, ref.original_inner) end
+    tags.evaluate()
   end
-  -- Cleared before destroying, because destroying the opened element fires on_gui_closed and
-  -- would otherwise revert a second time.
   if storage.open_panel then storage.open_panel[player.index] = nil end
   destroy(player, "mts-single")
+end
+
+--- Apply a change and rebuild the panel so its labels match what just happened.
+local function update_band(player, outer, inner)
+  local ref = storage.open_panel and storage.open_panel[player.index]
+  if not ref then return end
+  local tag = find_tag(player, ref.tag_number)
+  if not tag then return end
+
+  tags.set_band(tag, outer, inner)
+  tags.evaluate()
+  M.open_single(player, tag)
 end
 
 function M.on_click(event)
@@ -255,60 +268,43 @@ function M.on_click(event)
   local player = game.get_player(event.player_index)
   if not player then return end
 
-  if element.name == "mts-confirm-single" then
+  local name = element.name
+
+  if name == "mts-confirm-single" then
     close_single(player, true)
-  elseif element.name == "mts-close-single" then
+    return
+  elseif name == "mts-close-single" then
     close_single(player, false)
-  elseif element.name == "mts-close-manager" then
+    return
+  elseif name == "mts-close-manager" then
     destroy(player, "mts-manager")
-  elseif element.name == "mts-reset-single" then
-    -- Applies immediately like the slider does, and leaves the panel open so it can still be
-    -- confirmed or cancelled.
-    local ref = storage.open_panel and storage.open_panel[player.index]
-    if not ref then return end
-    local tag = find_tag(player, ref.surface_index, ref.tag_number)
-    if tag then tags.set_scale(tag, 1.0) end
-
-    local frame = player.gui.screen["mts-single"]
-    if frame then
-      local slider = find_child(frame, "mts-slider-single")
-      if slider then slider.slider_value = to_steps(1.0) end
-      local value = find_child(frame, "mts-value-single")
-      if value then value.caption = fmt(1.0) end
-    end
-  end
-end
-
-function M.on_value_changed(event)
-  local element = event.element
-  if not (element and element.valid) then return end
-  local player = game.get_player(event.player_index)
-  if not player then return end
-
-  local scale = from_steps(element.slider_value)
-
-  if element.name == "mts-slider-single" then
-    local ref = storage.open_panel and storage.open_panel[player.index]
-    if not ref then return end
-    local tag = find_tag(player, ref.surface_index, ref.tag_number)
-    if not tag then return end
-
-    tags.set_scale(tag, scale)
-    local value = element.parent["mts-value-single"]
-    if value then value.caption = fmt(scale) end
     return
   end
 
-  local tag_number = tonumber(element.name:match("^mts%-row%-slider%-(%d+)$"))
-  if tag_number then
-    local surface_index = storage.manager_surface and storage.manager_surface[player.index]
-    if not surface_index then return end
-    local tag = find_tag(player, surface_index, tag_number)
-    if not tag then return end
+  local edit = tonumber(name:match("^mts%-edit%-(%d+)$"))
+  if edit then
+    local tag = find_tag(player, edit)
+    if tag then
+      destroy(player, "mts-manager")
+      M.open_single(player, tag)
+    end
+    return
+  end
 
-    tags.set_scale(tag, scale)
-    local value = element.parent["mts-row-value-" .. tag_number]
-    if value then value.caption = fmt(scale) end
+  local ref = storage.open_panel and storage.open_panel[player.index]
+  if not ref then return end
+  local outer, inner = tags.band_of(player.force, ref.tag_number)
+
+  if name == "mts-outer-current" then
+    update_band(player, current_zoom(player), inner)
+  elseif name == "mts-outer-clear" then
+    update_band(player, nil, inner)
+  elseif name == "mts-inner-current" then
+    update_band(player, outer, current_zoom(player))
+  elseif name == "mts-inner-clear" then
+    update_band(player, outer, nil)
+  elseif name == "mts-reset-single" then
+    update_band(player, nil, nil)
   end
 end
 
@@ -319,7 +315,6 @@ function M.on_closed(event)
   if not player then return end
 
   if element.name == "mts-single" then
-    -- Escape or clicking off. Treated as cancel, not as a silent accept.
     close_single(player, false)
   elseif element.name == "mts-manager" then
     element.destroy()

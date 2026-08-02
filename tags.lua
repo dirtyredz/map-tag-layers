@@ -1,267 +1,255 @@
--- Per-tag sizing.
+-- Per-tag zoom bands.
 --
--- A vanilla chart tag has no size property (see CLAUDE.md), so a resized tag is drawn by us:
--- a chart-mode render object at the tag's position, with the tag's own icon blanked so the two
--- do not overlap. The tag object itself is left alive underneath, which is what keeps map
--- search, click-to-edit and its position intact.
+-- A tag can be given an outer limit (hide once you zoom further out than this) and an inner
+-- limit (hide once you zoom further in). Between them it is an ordinary tag.
 --
--- A tag at scale 1 is not touched at all. Vanilla draws it, we store nothing, and installing
--- the mod changes nothing until a size is actually set. That also bounds what is lost if the
--- mod is removed: only tags you deliberately resized are affected, and the manager can hand
--- their icons back before you uninstall.
+-- Hiding is done by moving the tag to an unused surface and back, never by destroying it. That
+-- matters twice over: the tag stays a real tag, so it is still clickable, searchable and
+-- editable whenever it is visible; and there is no window in which a crash or a disabled mod
+-- could lose someone's tags. Verified round trip in dev-selftest.lua.
+--
+-- Drawing our own icon was tried first and abandoned: renderings cannot be clicked, which made
+-- a resized tag decoration sitting on top of a normal-sized click target. See CLAUDE.md.
 
 local M = {}
 
--- Drawn as rich text rather than as a sprite, which is not a detail.
---
--- draw_sprite has no zoom option at all: a chart-mode sprite is sized in world units, so it
--- shrinks as you zoom out -- backwards from what a map tag should do, and the reason the first
--- attempt looked tiny at 1x and no bigger at 8x. draw_text has scale_with_zoom, documented as
--- "always being the same size on screen", which is exactly how vanilla draws a tag. Getting an
--- icon out of draw_text means rich text.
---
--- The alternative was counter-scaling a sprite by 1/zoom every tick per player, which costs a
--- per-tick poll and leans on player.zoom being multiplayer-safe. This needs neither.
+local PARKING_SURFACE = "map-tag-scale-hidden"
 
--- SignalID.type -> rich text key. `type` is nil for items. asteroid-chunk has no rich text
--- form, so such a tag simply keeps its vanilla icon.
-local RICH_TEXT_KEY = {
-  item = "item",
-  fluid = "fluid",
-  virtual = "virtual-signal",
-  recipe = "recipe",
-  entity = "entity",
-  quality = "quality",
-  ["space-location"] = "space-location",
-}
-
--- True while we are writing to a tag ourselves, so the resulting on_chart_tag_modified can be
--- ignored instead of recursing.
+--- True while we move a tag ourselves, so the resulting chart tag events can be ignored.
 local suppress = false
 
 function M.is_suppressed()
   return suppress
 end
 
-local function icon_markup(icon)
-  if not icon or not icon.name then return nil end
-  local key = RICH_TEXT_KEY[icon.type or "item"]
-  if not key then return nil end
-  return "[" .. key .. "=" .. icon.name .. "]"
-end
-
---- True if we can draw this icon ourselves. A tag whose icon we cannot represent is left
---- entirely alone rather than being blanked and then drawn as nothing.
-function M.can_draw(icon)
-  return icon_markup(icon) ~= nil
-end
-
--- GUI sprite path for a SignalID. Unrelated to chart rendering -- this is for the manager's
--- rows, where an ordinary sprite element is exactly right.
-local GUI_SPRITE_PREFIX = {
-  item = "item",
-  fluid = "fluid",
-  virtual = "virtual-signal",
-  recipe = "recipe",
-  entity = "entity",
-  quality = "quality",
-  ["space-location"] = "space-location",
-  ["asteroid-chunk"] = "asteroid-chunk",
-}
-
-function M.sprite_path(icon)
-  if not icon or not icon.name then return nil end
-  local prefix = GUI_SPRITE_PREFIX[icon.type or "item"]
-  if not prefix then return nil end
-  local path = prefix .. "/" .. icon.name
-  if not helpers.is_valid_sprite_path(path) then return nil end
-  return path
-end
-
 local function store()
-  storage.tags = storage.tags or {}
-  return storage.tags
+  storage.bands = storage.bands or {}
+  return storage.bands
 end
 
-local function surface_bucket(surface_index)
+local function bucket_for(force)
   local s = store()
-  s[surface_index] = s[surface_index] or {}
-  return s[surface_index]
+  s[force.index] = s[force.index] or {}
+  return s[force.index]
 end
 
---- The record for a tag, or nil if it has never been resized.
-function M.get(tag)
-  if not (tag and tag.valid) then return nil end
-  local bucket = store()[tag.surface.index]
-  return bucket and bucket[tag.tag_number] or nil
+--- Created lazily: a save that never uses a band never grows a surface it did not ask for.
+local function parking_surface()
+  local surface = game.surfaces[PARKING_SURFACE]
+  if surface then return surface end
+  return game.create_surface(PARKING_SURFACE, { width = 1, height = 1 })
 end
 
-function M.scale_of(tag)
-  local record = M.get(tag)
-  return record and record.scale or 1.0
+function M.get(force, tag_number)
+  local bucket = store()[force.index]
+  return bucket and bucket[tag_number] or nil
 end
 
---- The tag's real icon, which lives in our record instead of on the tag itself whenever the
---- vanilla icon has been blanked.
-function M.icon_of(tag)
-  local record = M.get(tag)
-  if record and record.icon then return record.icon end
-  return tag.valid and tag.icon or nil
+--- nil when the tag has no band, so callers can distinguish "unset" from "0".
+function M.band_of(force, tag_number)
+  local record = M.get(force, tag_number)
+  if not record then return nil, nil end
+  return record.outer_zoom, record.inner_zoom
 end
 
-local function destroy_render(record)
-  if record.render and record.render.valid then
-    record.render.destroy()
-  end
-  record.render = nil
-end
+----------------------------------------------------------------------------------------------
+-- Parking
+----------------------------------------------------------------------------------------------
 
---- Bring the tag's own icon into line with the hide-original setting, in both directions, so
---- toggling it at runtime does not strand tags as pins.
-local function sync_icon(tag, record)
-  local hide = settings.global["map-tag-scale-hide-original"].value
-  suppress = true
-  if hide and tag.icon then
-    tag.icon = nil
-  elseif not hide and not tag.icon and record.icon then
-    tag.icon = record.icon
-  end
-  suppress = false
-end
-
---- Draw (or redraw) the sprite for a tag that has a custom size.
-local function draw(tag, record)
-  destroy_render(record)
-
-  local markup = icon_markup(record.icon)
-  if not markup then return end
-
-  -- base calibrates "our icon at size 1.0 looks like a vanilla tag". The constant that governs
-  -- vanilla's size is undocumented, so this is a setting rather than a guess baked into code.
-  -- Runtime rather than startup specifically so it can be dialled in against a live map without
-  -- restarting the game between attempts.
-  local base = settings.global["map-tag-scale-base"].value
-
-  record.render = rendering.draw_text({
-    text = markup,
-    use_rich_text = true,
-    target = tag.position,
-    surface = tag.surface,
-    forces = { tag.force },
-    color = { 1, 1, 1 },
-    scale = base * record.scale,
-    -- The whole point: constant on-screen size, so the icon behaves like a tag instead of
-    -- like an object lying on the ground.
-    scale_with_zoom = true,
-    render_mode = "chart",
-    alignment = "center",
-    vertical_alignment = "middle",
-  })
-end
-
---- Give a tag its vanilla icon back and stop drawing it ourselves.
-function M.release(tag)
-  local record = M.get(tag)
-  if not record then return end
-
-  destroy_render(record)
-  if tag.valid and record.icon then
-    suppress = true
-    tag.icon = record.icon
-    suppress = false
-  end
-  store()[tag.surface.index][tag.tag_number] = nil
-end
-
---- Set a tag's size. 1.0 hands it back to vanilla.
-function M.set_scale(tag, scale)
+local function park(record)
+  if record.parked then return end
+  local tag = record.tag
   if not (tag and tag.valid) then return end
 
-  if scale == 1.0 then
-    M.release(tag)
+  suppress = true
+  record.home_surface_index = tag.surface.index
+  tag.surface = parking_surface()
+  suppress = false
+  record.parked = true
+end
+
+local function unpark(record)
+  if not record.parked then return end
+  local tag = record.tag
+  if not (tag and tag.valid) then
+    record.parked = false
     return
   end
 
-  local bucket = surface_bucket(tag.surface.index)
+  local home = game.surfaces[record.home_surface_index] or game.surfaces[1]
+  suppress = true
+  tag.surface = home
+  suppress = false
+  record.parked = false
+end
+
+--- A zoom is inside the band when it is not past either limit. Either limit may be unset.
+--- Larger zoom means closer in.
+local function in_band(record, zoom)
+  if record.outer_zoom and zoom < record.outer_zoom then return false end
+  if record.inner_zoom and zoom > record.inner_zoom then return false end
+  return true
+end
+
+----------------------------------------------------------------------------------------------
+-- Evaluation
+----------------------------------------------------------------------------------------------
+
+--- Tags belong to a force rather than a player, so a tag can only be hidden for everyone at
+--- once. With more than one player on a force the least surprising rule is that a tag shows if
+--- *anyone* could see it; solo, which is what this is built for, the question does not arise.
+local function force_zooms(force)
+  local zooms = {}
+  for _, player in pairs(force.players) do
+    -- Only players actually looking at a map. In the world view `zoom` is on a different
+    -- footing entirely, and comparing it against a threshold set on the map is meaningless.
+    if player.valid and player.render_mode ~= defines.render_mode.game then
+      local ok, zoom = pcall(function() return player.zoom end)
+      if ok and type(zoom) == "number" then
+        zooms[#zooms + 1] = zoom
+      end
+    end
+  end
+  return zooms
+end
+
+--- Park or unpark every banded tag according to where its force is currently looking.
+function M.evaluate()
+  for _, force in pairs(game.forces) do
+    local bucket = store()[force.index]
+    if bucket and next(bucket) then
+      local zooms = force_zooms(force)
+
+      -- Nobody on this force is looking at a map. Leave tags exactly as they are rather than
+      -- flapping them all back on the moment someone closes the map.
+      if #zooms > 0 then
+        for tag_number, record in pairs(bucket) do
+          if not (record.tag and record.tag.valid) then
+            bucket[tag_number] = nil
+          else
+            local visible = false
+            for _, zoom in ipairs(zooms) do
+              if in_band(record, zoom) then
+                visible = true
+                break
+              end
+            end
+
+            if visible then unpark(record) else park(record) end
+          end
+        end
+      end
+    end
+  end
+end
+
+----------------------------------------------------------------------------------------------
+-- Editing
+----------------------------------------------------------------------------------------------
+
+--- Set or clear a tag's band. Passing nil for both limits removes the band entirely and hands
+--- the tag back to the game.
+function M.set_band(tag, outer_zoom, inner_zoom)
+  if not (tag and tag.valid) then return end
+  local force = tag.force
+  local bucket = bucket_for(force)
   local record = bucket[tag.tag_number]
 
-  if not record then
-    -- An icon with no rich text form must not be blanked, or the tag would vanish entirely:
-    -- hidden by us and drawn by nobody.
-    if tag.icon and not M.can_draw(tag.icon) then return end
+  if not outer_zoom and not inner_zoom then
+    if record then
+      unpark(record)
+      bucket[tag.tag_number] = nil
+    end
+    return
+  end
 
-    -- First resize: remember the icon before blanking it, or it is gone for good.
-    record = { icon = tag.icon, scale = scale }
+  if not record then
+    record = {
+      tag = tag,
+      home_surface_index = tag.surface.index,
+      parked = false,
+    }
     bucket[tag.tag_number] = record
   else
-    record.scale = scale
+    -- The caller may hold a fresher handle than the one stored.
+    record.tag = tag
+    if not record.parked then
+      record.home_surface_index = tag.surface.index
+    end
   end
 
-  sync_icon(tag, record)
-  draw(tag, record)
+  record.outer_zoom = outer_zoom
+  record.inner_zoom = inner_zoom
 end
 
---- Re-draw after the tag moved, or after its icon was edited in the vanilla dialog.
-function M.refresh(tag)
-  local record = M.get(tag)
-  if not record then return end
-
-  -- The player may have set a new icon in the vanilla dialog. If they did, that is the icon we
-  -- should be drawing from now on.
-  if tag.icon then
-    record.icon = tag.icon
-  end
-
-  sync_icon(tag, record)
-  draw(tag, record)
-end
-
-function M.forget(surface_index, tag_number)
-  local bucket = store()[surface_index]
+function M.forget(force, tag_number)
+  local bucket = store()[force.index]
   if not bucket then return end
   local record = bucket[tag_number]
   if record then
-    destroy_render(record)
+    unpark(record)
     bucket[tag_number] = nil
   end
 end
 
---- Every resized tag, as { tag = LuaCustomChartTag, record = ... }, for the manager GUI.
-function M.all_for_force(force, surface)
+--- Every tag on a surface that the force can see, with its band, for the manager. Parked tags
+--- are included even though they are not on the surface right now -- being hidden is exactly
+--- when you are most likely to want to change the band.
+function M.list_for(force, surface)
   local out = {}
-  for _, tag in pairs(force.find_chart_tags(surface)) do
-    local record = M.get(tag)
-    out[#out + 1] = { tag = tag, scale = record and record.scale or 1.0 }
+  local seen = {}
+
+  local bucket = store()[force.index] or {}
+  for tag_number, record in pairs(bucket) do
+    if record.tag and record.tag.valid
+        and (record.home_surface_index == surface.index or record.tag.surface == surface) then
+      seen[tag_number] = true
+      out[#out + 1] = {
+        tag = record.tag,
+        outer_zoom = record.outer_zoom,
+        inner_zoom = record.inner_zoom,
+        parked = record.parked,
+      }
+    end
   end
+
+  for _, tag in pairs(force.find_chart_tags(surface)) do
+    if not seen[tag.tag_number] then
+      out[#out + 1] = { tag = tag }
+    end
+  end
+
   return out
 end
 
---- Rebuild every rendering. Render objects do not survive a save/load reliably once the mod
---- changes, and stored tag_numbers can refer to tags deleted while the mod was off.
-function M.rebuild()
-  for surface_index, bucket in pairs(store()) do
-    local surface = game.surfaces[surface_index]
-    if not surface then
-      storage.tags[surface_index] = nil
-    else
-      -- Index the surface's tags once rather than searching per record.
-      local by_number = {}
-      for _, force in pairs(game.forces) do
-        for _, tag in pairs(force.find_chart_tags(surface)) do
-          by_number[tag.tag_number] = tag
-        end
-      end
+----------------------------------------------------------------------------------------------
+-- Safety
+----------------------------------------------------------------------------------------------
 
-      for tag_number, record in pairs(bucket) do
-        local tag = by_number[tag_number]
-        if tag then
-          sync_icon(tag, record)
-          draw(tag, record)
-        else
-          destroy_render(record)
-          bucket[tag_number] = nil
-        end
+--- Bring every hidden tag home. Called when the mod's configuration changes, so an upgrade or a
+--- disabled-and-re-enabled mod never leaves tags stranded on the parking surface.
+function M.restore_all()
+  for _, bucket in pairs(store()) do
+    for tag_number, record in pairs(bucket) do
+      if record.tag and record.tag.valid then
+        unpark(record)
+      else
+        bucket[tag_number] = nil
       end
+    end
+  end
+
+  -- Anything left on the parking surface has lost its record. It cannot be put back where it
+  -- came from, but stranding it invisibly is worse than putting it somewhere real.
+  local surface = game.surfaces[PARKING_SURFACE]
+  if not surface then return end
+
+  local home = game.surfaces[1]
+  for _, force in pairs(game.forces) do
+    for _, tag in pairs(force.find_chart_tags(surface)) do
+      suppress = true
+      tag.surface = home
+      suppress = false
     end
   end
 end

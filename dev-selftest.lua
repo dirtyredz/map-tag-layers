@@ -1,22 +1,13 @@
 -- Runs during on_init when SELF_TEST is enabled in control.lua. Never shipped.
 --
--- This is the spike for the two things the API docs do not answer, and that reasoning about
--- has already proved unreliable on these mods:
---
---   1. Does a chart-mode rendering scale in world units (shrinking as you zoom out) or in
---      screen units (staying put)? Per-tag sizing depends on the answer, because growing a tag
---      as the player zooms out means counter-scaling by 1/zoom -- but only if the engine is not
---      already doing it.
---   2. Is LuaPlayer.zoom readable in 2.1? It was write-only in early 2.0 and the docs and the
---      forums disagree about it now.
---
--- Open the map after running and screenshot it: the four sprites sit in a row east of spawn at
--- known scales, so their relative size at two zoom levels settles question 1 by inspection.
+-- What it cannot cover: the GUI (`--create` never opens one) and the zoom logic itself, since
+-- `--create` has no player and therefore no zoom to read. Everything up to that boundary --
+-- storage, parking, and the safety net that brings stranded tags home -- is covered here.
 
 local tags = require("tags")
 
 local OUT = "map-tag-scale-selftest.txt"
-local SCALES = { 0.5, 1, 2, 4 }
+local PARKING = "map-tag-scale-hidden"
 
 local function run()
   local log_lines = {}
@@ -24,85 +15,6 @@ local function run()
     log_lines[#log_lines + 1] = string.format(fmt, ...)
   end
 
-  -- Question 0, and the one that decides the whole design: is there any GUI anchor for the
-  -- popup you get when clicking a map tag? The docs say no, but they are summarised second
-  -- hand, so dump what this build actually defines and settle it.
-  local function dump_defines(label, tbl)
-    local keys = {}
-    for k in pairs(tbl) do keys[#keys + 1] = k end
-    table.sort(keys)
-    note("%s (%d entries):", label, #keys)
-    for _, k in ipairs(keys) do
-      local flag = ""
-      if k:find("tag") or k:find("chart") or k:find("map") then flag = "   <-- TAG/CHART/MAP" end
-      note("  %s%s", k, flag)
-    end
-  end
-
-  dump_defines("defines.relative_gui_type", defines.relative_gui_type)
-  dump_defines("defines.gui_type", defines.gui_type)
-  note("")
-
-  local surface = game.surfaces[1]
-  note("surface: %s", surface.name)
-
-  -- Chart-mode rich text at known scales.
-  --
-  -- draw_sprite was tried first and is the wrong tool: it has no zoom option at all, so a
-  -- chart-mode sprite is sized in world units and shrinks as you zoom out. In game that looked
-  -- tiny at 1x and no larger at 8x. draw_text has scale_with_zoom, which holds a constant
-  -- on-screen size the way vanilla draws a tag, and rich text is how an icon gets into it.
-  local drawn = 0
-  for i, scale in ipairs(SCALES) do
-    local ok, result = pcall(rendering.draw_text, {
-      text = "[item=iron-plate]",
-      use_rich_text = true,
-      target = { x = i * 32, y = 0 },
-      surface = surface,
-      color = { 1, 1, 1 },
-      scale = scale,
-      scale_with_zoom = true,
-      render_mode = "chart",
-      alignment = "center",
-      vertical_alignment = "middle",
-    })
-    if ok and result and result.valid then
-      drawn = drawn + 1
-      note("drew chart text %d at x=%d scale=%s", i, i * 32, tostring(scale))
-      local mutable = pcall(function() result.scale = scale end)
-      note("  scale writable after creation: %s", tostring(mutable))
-    else
-      note("FAILED to draw chart text %d: %s", i, tostring(result))
-    end
-  end
-  note("chart rich text drawn: %d/%d", drawn, #SCALES)
-
-  -- A game-mode sprite at the same spot, as the control: if the chart one behaves identically
-  -- in the world view, render_mode is not doing what the docs claim.
-  local ok_game = pcall(rendering.draw_sprite, {
-    sprite = "item/copper-plate",
-    target = { x = 32, y = 32 },
-    surface = surface,
-    render_mode = "game",
-    x_scale = 1,
-    y_scale = 1,
-  })
-  note("game-mode control sprite drawn: %s", tostring(ok_game))
-
-  -- Question 2. No player exists under --create, so this only reports in a real save.
-  local player = game.players[1]
-  if player then
-    local ok_zoom, zoom = pcall(function() return player.zoom end)
-    note("player.zoom readable: %s (value: %s)", tostring(ok_zoom), tostring(zoom))
-    note("player.render_mode: %s", tostring(player.render_mode))
-  else
-    note("no player present - zoom readability untested (expected under --create)")
-  end
-
-  -- The per-tag lifecycle, exercised against a real chart tag. This is the part that matters:
-  -- loading clean only proves the files parse, and the whole design turns on blanking an icon
-  -- and being able to hand it back.
-  local force = game.forces.player
   local failures = 0
   local function check(label, condition)
     if condition then
@@ -113,111 +25,60 @@ local function run()
     end
   end
 
-  note("")
-  note("per-tag lifecycle:")
+  local surface = game.surfaces[1]
+  local force = game.forces.player
+  note("surface: %s", surface.name)
 
   -- add_chart_tag refuses positions that are not charted yet.
   force.chart(surface, { { -64, -64 }, { 64, 64 } })
 
-  local original_icon = { type = "item", name = "iron-plate" }
-  local tag = force.add_chart_tag(surface, {
-    position = { x = 0, y = 0 },
-    icon = original_icon,
-    text = "selftest tag",
-  })
-
-  if not tag then
-    note("  FAIL could not create a chart tag - rest of lifecycle skipped")
-    failures = failures + 1
-  else
-    -- Ground truth on what a chart tag actually exposes in *this build*, rather than trusting
-    -- the docs. The question "is per-tag sizing genuinely impossible or merely undocumented"
-    -- keeps coming back, so probe the live object.
-    --
-    -- Reading an absent key on a LuaObject raises, so a successful read is evidence a member
-    -- exists. The known-good names are controls: if they did not pass, the probe would be
-    -- proving nothing.
-    note("")
-    note("chart tag member probe:")
-
-    local ok_help = pcall(function() return tag.help() end)
-    note("  help() available: %s", tostring(ok_help))
-
-    for _, field in ipairs({ "scale", "size", "icon_scale", "icon_size", "zoom",
-                             "render_scale", "width", "radius" }) do
-      local ok, value = pcall(function() return tag[field] end)
-      note("  candidate tag.%-12s exists=%-5s value=%s", field, tostring(ok), tostring(value))
-    end
-
-    for _, field in ipairs({ "icon", "text", "tag_number", "position" }) do
-      local ok = pcall(function() return tag[field] end)
-      note("  control   tag.%-12s exists=%-5s", field, tostring(ok))
-    end
-    note("")
-
-    check("tag created with an icon", tag.icon ~= nil)
-    check("untouched tag reports scale 1.0", tags.scale_of(tag) == 1.0)
-
-    tags.set_scale(tag, 2.0)
-    local record = tags.get(tag)
-    check("record stored after resize", record ~= nil)
-    check("scale reads back as 2.0", tags.scale_of(tag) == 2.0)
-    check("original icon remembered", record and record.icon and record.icon.name == "iron-plate")
-    check("sprite drawn", record and record.render and record.render.valid)
-
-    -- hide-original defaults off: a tag with no icon is drawn as a plain map pin rather than
-    -- being invisible, so blanking it gives you a pin next to our icon. Verified in game.
-    check("vanilla icon kept by default", tag.icon ~= nil)
-
-    -- The blanking path still has to work for anyone who turns it on, in both directions.
-    settings.global["map-tag-scale-hide-original"] = { value = true }
-    tags.refresh(tag)
-    check("icon blanked when the setting is on", tag.icon == nil)
-    check("icon still remembered while blanked", tags.icon_of(tag) ~= nil)
-
-    settings.global["map-tag-scale-hide-original"] = { value = false }
-    tags.refresh(tag)
-    check("icon restored when the setting goes off", tag.icon ~= nil)
-
-    -- Resizing again must not lose the remembered icon: the tag's own icon is nil by now, so
-    -- a naive re-read would overwrite it with nothing.
-    tags.set_scale(tag, 3.0)
-    local after = tags.get(tag)
-    check("icon survives a second resize", after and after.icon and after.icon.name == "iron-plate")
-    check("scale updated to 3.0", tags.scale_of(tag) == 3.0)
-
-    local render_before = after and after.render
-
-    tags.set_scale(tag, 1.0)
-    check("record cleared at 1.0", tags.get(tag) == nil)
-    check("icon handed back", tag.icon ~= nil and tag.icon.name == "iron-plate")
-    check("sprite destroyed", not (render_before and render_before.valid))
-
-    tag.destroy()
+  local function new_tag(x, y, text)
+    return force.add_chart_tag(surface, {
+      position = { x = x, y = y },
+      icon = { type = "item", name = "iron-plate" },
+      text = text,
+    })
   end
-
-  -- Can a tag be hidden without destroying it?
-  --
-  -- Zoom-gated visibility needs tags to come and go, and they must stay clickable, so they have
-  -- to be real tags rather than drawings. Destroying and recreating them works but loses the
-  -- tag outright if anything goes wrong while it is gone. tag.surface is writable, so parking a
-  -- tag on an unused surface would hide it while keeping the object alive. Does that hold?
-  note("")
-  note("surface parking:")
-
-  local parking = game.surfaces["mts-parking"]
-      or game.create_surface("mts-parking", { width = 1, height = 1 })
 
   local function tag_count(s)
     return #force.find_chart_tags(s)
   end
 
+  ----------------------------------------------------------------------------------------------
+  note("")
+  note("chart tag member probe:")
+  ----------------------------------------------------------------------------------------------
+  -- Ground truth on whether per-tag sizing is genuinely absent from the engine or merely
+  -- undocumented. Reading an absent key raises, so a successful read is evidence a member
+  -- exists; the known-good names are controls, without which the negatives prove nothing.
+
+  local probe_tag = new_tag(0, 0, "probe")
+  if not probe_tag then
+    note("  FAIL could not create a tag to probe")
+    failures = failures + 1
+  else
+    for _, field in ipairs({ "scale", "size", "icon_scale", "icon_size", "zoom",
+                             "render_scale", "width", "radius" }) do
+      local ok, value = pcall(function() return probe_tag[field] end)
+      note("  candidate tag.%-12s exists=%-5s value=%s", field, tostring(ok), tostring(value))
+    end
+    for _, field in ipairs({ "icon", "text", "tag_number", "position", "surface" }) do
+      local ok = pcall(function() return probe_tag[field] end)
+      note("  control   tag.%-12s exists=%-5s", field, tostring(ok))
+    end
+    probe_tag.destroy()
+  end
+
+  ----------------------------------------------------------------------------------------------
+  note("")
+  note("surface parking:")
+  ----------------------------------------------------------------------------------------------
+  -- Hiding a tag must never destroy it: a tag that is gone cannot be brought back if the mod
+  -- errors while it is hidden. Parking keeps the object alive throughout.
+
+  local parking = game.surfaces[PARKING] or game.create_surface(PARKING, { width = 1, height = 1 })
   local before_home = tag_count(surface)
-  local parked_tag = force.add_chart_tag(surface, {
-    position = { x = 16, y = 16 },
-    icon = { type = "item", name = "copper-plate" },
-    text = "parking test",
-  })
+  local parked_tag = new_tag(16, 16, "parking test")
 
   if not parked_tag then
     note("  FAIL could not create the tag to park")
@@ -239,10 +100,64 @@ local function run()
       local ok_back = pcall(function() parked_tag.surface = surface end)
       check("tag can be brought back", ok_back)
       check("tag is on the home surface again", tag_count(surface) == before_home + 1)
-      check("tag_number is unchanged", parked_tag.tag_number ~= nil)
     end
+  end
 
-    if parked_tag.valid then parked_tag.destroy() end
+  ----------------------------------------------------------------------------------------------
+  note("")
+  note("bands:")
+  ----------------------------------------------------------------------------------------------
+
+  local banded = new_tag(32, 32, "banded")
+  if not banded then
+    note("  FAIL could not create the tag to band")
+    failures = failures + 1
+  else
+    local outer, inner = tags.band_of(force, banded.tag_number)
+    check("a fresh tag has no band", outer == nil and inner == nil)
+
+    tags.set_band(banded, 0.1, 0.5)
+    outer, inner = tags.band_of(force, banded.tag_number)
+    check("band stored", outer == 0.1 and inner == 0.5)
+    check("banding alone does not hide the tag", banded.surface == surface)
+
+    -- Either limit on its own is a valid band.
+    tags.set_band(banded, 0.2, nil)
+    outer, inner = tags.band_of(force, banded.tag_number)
+    check("outer-only band stored", outer == 0.2 and inner == nil)
+
+    tags.set_band(banded, nil, 0.9)
+    outer, inner = tags.band_of(force, banded.tag_number)
+    check("inner-only band stored", outer == nil and inner == 0.9)
+
+    -- Clearing both removes the record entirely rather than storing an empty one.
+    tags.set_band(banded, nil, nil)
+    check("clearing both limits removes the band", tags.get(force, banded.tag_number) == nil)
+
+    tags.set_band(banded, 0.1, 0.5)
+    tags.forget(force, banded.tag_number)
+    check("forget clears the band", tags.get(force, banded.tag_number) == nil)
+    check("forget leaves the tag alone", banded.valid and banded.surface == surface)
+  end
+
+  ----------------------------------------------------------------------------------------------
+  note("")
+  note("stranded tag recovery:")
+  ----------------------------------------------------------------------------------------------
+  -- A tag parked by a version of the mod that no longer has a record for it would otherwise sit
+  -- invisible on the parking surface forever. restore_all is the safety net.
+
+  local stray = new_tag(48, 48, "stray")
+  if not stray then
+    note("  FAIL could not create the stray tag")
+    failures = failures + 1
+  else
+    stray.surface = parking
+    check("stray tag is on the parking surface", stray.surface == parking)
+
+    tags.restore_all()
+    check("restore_all brings it home", stray.valid and stray.surface == surface)
+    check("parking surface is empty afterwards", tag_count(parking) == 0)
   end
 
   note("")

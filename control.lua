@@ -1,9 +1,13 @@
 -- map-tag-scale
 --
--- Global tag sizing is data-stage (settings.lua + data-final-fixes.lua) and needs nothing here.
--- This file drives per-tag sizing, which does: the vanilla tag dialog cannot be extended, so
--- the mod hangs off the three chart tag events instead. See CLAUDE.md for why that is the only
--- option available.
+-- Two features, deliberately unrelated in implementation:
+--
+--   * global tag sizing, which is pure data stage (settings.lua + data-final-fixes.lua) and
+--     needs nothing here
+--   * per-tag zoom bands, which is all of this file
+--
+-- The vanilla tag dialog cannot be extended, so the band controls hang off the chart tag
+-- events instead. See CLAUDE.md for why that is the only option available.
 
 local tags = require("tags")
 local gui = require("gui")
@@ -15,12 +19,15 @@ local DEBUG_DUMP = false
 -- stage, and calling it from an event handler is a hard error.
 local selftest = SELF_TEST and require("dev-selftest") or nil
 
+-- Zoom is polled rather than pushed -- there is no zoom-changed event. Twice a second is well
+-- under human reaction time for something appearing on a map, and cheap: the work is one table
+-- walk over banded tags only, and a save with no bands does nothing at all.
+local POLL_INTERVAL = 30
+
 ----------------------------------------------------------------------------------------------
 -- Chart tag events
 ----------------------------------------------------------------------------------------------
 
---- Opening the size panel is per-player and opt-out: it fires on every tag you confirm, which
---- is the whole point, but that is also exactly the sort of thing people want to switch off.
 local function maybe_open_panel(event)
   local player_index = event.player_index
   if not player_index then return end -- script-created tag, nobody to show it to
@@ -28,8 +35,9 @@ local function maybe_open_panel(event)
   local player = game.get_player(player_index)
   if not player then return end
 
-  local prefs = settings.get_player_settings(player)
-  if not prefs["map-tag-scale-panel-after-create"].value then return end
+  if not settings.get_player_settings(player)["map-tag-scale-panel-after-create"].value then
+    return
+  end
 
   gui.open_single(player, event.tag)
 end
@@ -40,13 +48,9 @@ script.on_event(defines.events.on_chart_tag_added, function(event)
 end)
 
 script.on_event(defines.events.on_chart_tag_modified, function(event)
-  -- Blanking a tag's icon is itself a modification, so without this the handler re-enters
-  -- every time we touch a tag.
+  -- Parking a tag moves it between surfaces, which is itself a modification. Without this the
+  -- handler re-enters every time a band hides or shows a tag.
   if tags.is_suppressed() then return end
-
-  -- The tag may have moved, or had its icon changed in the vanilla dialog. Either way the
-  -- sprite we draw for it is now stale.
-  tags.refresh(event.tag)
   maybe_open_panel(event)
 end)
 
@@ -54,7 +58,7 @@ script.on_event(defines.events.on_chart_tag_removed, function(event)
   if tags.is_suppressed() then return end
   local tag = event.tag
   if tag and tag.valid then
-    tags.forget(tag.surface.index, tag.tag_number)
+    tags.forget(event.force, tag.tag_number)
   end
 end)
 
@@ -63,7 +67,6 @@ end)
 ----------------------------------------------------------------------------------------------
 
 script.on_event(defines.events.on_gui_click, gui.on_click)
-script.on_event(defines.events.on_gui_value_changed, gui.on_value_changed)
 script.on_event(defines.events.on_gui_closed, gui.on_closed)
 
 script.on_event("map-tag-scale-open-manager", function(event)
@@ -72,13 +75,22 @@ script.on_event("map-tag-scale-open-manager", function(event)
 end)
 
 ----------------------------------------------------------------------------------------------
+-- Zoom polling
+----------------------------------------------------------------------------------------------
+
+script.on_nth_tick(POLL_INTERVAL, function()
+  if storage.bands and next(storage.bands) then
+    tags.evaluate()
+  end
+end)
+
+----------------------------------------------------------------------------------------------
 -- Lifecycle
 ----------------------------------------------------------------------------------------------
 
 local function init()
-  storage.tags = storage.tags or {}
+  storage.bands = storage.bands or {}
   storage.open_panel = storage.open_panel or {}
-  storage.manager_surface = storage.manager_surface or {}
 end
 
 script.on_init(function()
@@ -88,19 +100,10 @@ end)
 
 script.on_configuration_changed(function()
   init()
-  -- Render objects do not survive a mod version change intact, and tags may have been deleted
-  -- while the mod was disabled.
-  tags.rebuild()
+  -- Never leave tags stranded on the parking surface across an upgrade, or across the mod being
+  -- disabled and re-enabled. They come home first and the next poll hides them again if their
+  -- band still says so.
+  tags.restore_all()
 end)
-
--- Both the calibration and the hide-original toggle change how every resized tag is drawn, and
--- the point of making them runtime settings is seeing the result immediately.
-script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
-  if event.setting == "map-tag-scale-base" or event.setting == "map-tag-scale-hide-original" then
-    tags.rebuild()
-  end
-end)
-
-script.on_load(function() end)
 
 return { debug_dump = DEBUG_DUMP }

@@ -24,10 +24,13 @@ hard error, which is why `control.lua` requires `dev-selftest` at the top rather
 
 ## What ships today
 
-Two startup settings multiplying `custom_tag_scale` and `custom_tag_max_scale` in
-`utility-constants`, applied in `data-final-fixes.lua`. That is the whole runtime behaviour —
-tag size is prototype data, so there is nothing to do at runtime and `control.lua` is empty in
-a release.
+1. **Global sizing.** Two startup settings multiplying `custom_tag_scale` and
+   `custom_tag_max_scale` in `utility-constants`, applied in `data-final-fixes.lua`. Pure data
+   stage. Confirmed working in game, and tags stay clickable because vanilla draws them.
+2. **Per-tag zoom bands.** An outer and/or inner zoom limit per tag; outside the band the tag is
+   parked on another surface and so invisible, inside it is an ordinary tag.
+
+`build.ps1` refuses to package while `SELF_TEST` or `DEBUG_DUMP` is on.
 
 ## Verified
 
@@ -169,19 +172,43 @@ the vanilla dialog but never live inside it.
   **Moot for the current design**, which never reads zoom. Only relevant if something later
   wants genuinely zoom-dependent behaviour, such as tags appearing past a threshold.
 
-## How the fork actually resolved
+## Per-tag *sizing* was built and then removed — do not rebuild it
 
-Per-tag sizing needs our own chart-mode rendering, and the hope was that blanking the vanilla
-icon would leave ours as the only visible thing — keeping the tag alive underneath for search
-and clicking, with no visual duplication.
+There was a working implementation that drew a resized icon per tag with `draw_text` +
+`scale_with_zoom`. It was deleted at the owner's request after they used it, and the reason is
+worth keeping: **a drawn icon cannot be clicked**, so a resized tag was decoration sitting on
+top of a normal-sized click target. Blanking the vanilla icon to avoid a doubled icon made it
+worse, because a blanked tag draws as a generic pin rather than as nothing.
 
-**That does not work**, because a blanked tag renders as a drop pin rather than as nothing. So
-the doubled icon is unavoidable: the vanilla icon stays, ours is drawn over it, and the vanilla
-one remains the click target. Everything the tag gave you — map search, click-to-edit, position
-— still works, which is the part that matters.
+That is not a polish problem, it is the shape of the engine: only the game can draw something
+both large and clickable, and the only lever for that is the global constants.
 
-Global sizing has none of this awkwardness, which is why it shipped first and why it is still
-the better answer for anyone who just wants all their tags legible.
+If per-tag emphasis comes up again, the version that works is *visibility*, not size — hiding
+and showing real tags, which is what the mod does now. `git log` has the removed implementation
+if it is ever wanted.
+
+## Zoom bands, and why hiding is done by moving
+
+A banded tag is hidden by setting `tag.surface` to a parking surface and set back to show it.
+Verified round trip: the tag stays valid and keeps its icon, text and `tag_number`.
+
+**Do not switch this to destroy-and-recreate.** It looks equivalent and is not: a destroyed tag
+is unrecoverable if the mod errors, is disabled, or the save is loaded without it, which would
+silently eat a map full of someone's tags. Moving keeps the object alive throughout, so the
+worst failure is a tag sitting somewhere unexpected — and `restore_all` on
+`on_configuration_changed` sweeps the parking surface for exactly that case.
+
+Constraints worth remembering:
+
+- **Chart tags belong to a force, not a player.** Hiding is force-wide. The mod is built for
+  single player on that basis; with several players on one force the rule is that a tag shows if
+  *anyone* on the force is within its band.
+- **There is no zoom-changed event**, so zoom is polled (`on_nth_tick`, 30 ticks). A save with
+  no bands does no work at all.
+- Bands are only evaluated for players actually looking at a map. World-view `zoom` is on a
+  different footing and comparing it to a map threshold is meaningless.
+- Parking fires `on_chart_tag_modified`, so the suppression flag is load-bearing — without it
+  every hide re-enters the handler.
 
 ## Before publishing
 

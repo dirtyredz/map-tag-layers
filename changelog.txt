@@ -4,3 +4,7 @@ Date: 2026-08-02
   Features:
     - Startup settings for how large custom map tags are drawn, and for the ceiling that caps
       how large they may get.
+    - Per-tag zoom limits: a tag can be set to disappear once you zoom further out, or further
+      in, than a chosen point. Limits are set by zooming to where the tag should vanish rather
+      than by typing zoom values.
+    - Ctrl+Shift+M lists every tag on the surface with its limits and whether it is hidden.
