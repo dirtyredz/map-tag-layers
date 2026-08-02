@@ -81,11 +81,21 @@ end
 
 local function titlebar(frame, caption, close_name)
   local bar = frame.add({ type = "flow", direction = "horizontal" })
-  bar.add({ type = "label", caption = caption, style = "frame_title" })
+  bar.style.horizontal_spacing = 8
+
+  -- drag_target has to be set on the elements the cursor actually lands on, not just on the
+  -- flow containing them -- setting it only on the flow leaves the window unmovable. The title
+  -- is marked ignored_by_interaction so drags pass through the text to the bar underneath.
+  bar.drag_target = frame
+
+  local title = bar.add({ type = "label", caption = caption, style = "frame_title" })
+  title.ignored_by_interaction = true
+
   local filler = bar.add({ type = "empty-widget", style = "draggable_space_header" })
   filler.style.horizontally_stretchable = true
   filler.style.height = 24
-  bar.drag_target = frame
+  filler.drag_target = frame
+
   bar.add({
     type = "sprite-button",
     name = close_name,
@@ -156,12 +166,21 @@ function M.open_single(player, tag)
   local ref = storage.open_panel and storage.open_panel[player.index]
   local same_tag = ref and ref.tag_number == tag.tag_number
 
+  -- The panel is rebuilt on every change so its labels stay honest, which would otherwise fling
+  -- a window the player had dragged back to the centre each time they touched a button.
+  local existing = player.gui.screen["mts-single"]
+  local kept_location = existing and existing.location or nil
+
   destroy(player, "mts-single")
 
   local outer, inner = tags.band_of(player.force, tag.tag_number)
 
   local frame = player.gui.screen.add({ type = "frame", name = "mts-single", direction = "vertical" })
-  frame.auto_center = true
+  if kept_location then
+    frame.location = kept_location
+  else
+    frame.auto_center = true
+  end
   titlebar(frame, { "map-tag-scale.panel-title" }, "mts-close-single")
 
   local body = frame.add({
@@ -235,9 +254,15 @@ end
 -- Manager
 ----------------------------------------------------------------------------------------------
 
+--- Keep the shortcut bar button lit while the list is open, the way vanilla toggles behave.
+local function set_shortcut(player, state)
+  pcall(function() player.set_shortcut_toggled("map-tag-scale-manager", state) end)
+end
+
 function M.toggle_manager(player)
   if player.gui.screen["mts-manager"] then
     destroy(player, "mts-manager")
+    set_shortcut(player, false)
     return
   end
 
@@ -298,6 +323,7 @@ function M.toggle_manager(player)
     end
   end
 
+  set_shortcut(player, true)
   player.opened = frame
 end
 
@@ -364,6 +390,7 @@ function M.on_click(event)
     return
   elseif name == "mts-close-manager" then
     destroy(player, "mts-manager")
+    set_shortcut(player, false)
     return
   end
 
@@ -415,6 +442,7 @@ function M.on_closed(event)
     close_single(player, false)
   elseif element.name == "mts-manager" then
     element.destroy()
+    set_shortcut(player, false)
   end
 end
 
