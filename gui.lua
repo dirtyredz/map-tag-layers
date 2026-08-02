@@ -15,8 +15,11 @@ local function fmt_zoom(zoom)
   return string.format("%.3f", zoom)
 end
 
-local function label_for(tag)
-  if tag.text and tag.text ~= "" then return tag.text end
+--- Uses the stored text rather than tag.text, so a tag whose label is hidden is still shown by
+--- name in the mod's own lists -- hiding it on the map should not make it anonymous here.
+local function label_for(force, tag)
+  local text = tags.text_of(force, tag.tag_number)
+  if text and text ~= "" then return text end
   return string.format("%d, %d", math.floor(tag.position.x + 0.5), math.floor(tag.position.y + 0.5))
 end
 
@@ -192,7 +195,7 @@ function M.open_single(player, tag)
   local heading = body.add({ type = "flow", direction = "horizontal" })
   heading.style.vertical_align = "center"
   add_icon(heading, tag)
-  heading.add({ type = "label", caption = label_for(tag) })
+  heading.add({ type = "label", caption = label_for(player.force, tag) })
 
   -- The single most useful thing the panel can say: what your current view means for this tag.
   -- Two decimal zoom numbers do not tell anyone that, and this updates as you move the map.
@@ -211,6 +214,17 @@ function M.open_single(player, tag)
     outer, "mts-outer-current", "mts-outer-clear")
   limit_row(body, { "map-tag-scale.inner-limit" }, { "map-tag-scale.inner-limit-tooltip" },
     inner, "mts-inner-current", "mts-inner-clear")
+
+  local label_row = body.add({ type = "flow", direction = "horizontal" })
+  label_row.style.top_padding = 10
+  label_row.style.vertical_align = "center"
+  label_row.add({
+    type = "checkbox",
+    name = "mts-show-label",
+    caption = { "map-tag-scale.show-label" },
+    tooltip = { "map-tag-scale.show-label-tooltip" },
+    state = tags.label_visible(player.force, tag.tag_number),
+  })
 
   local reopen = body.add({ type = "label", caption = { "map-tag-scale.reopen-hint" } })
   reopen.style.top_padding = 8
@@ -296,7 +310,7 @@ function M.toggle_manager(player)
 
       add_icon(row, tag)
 
-      local name = row.add({ type = "label", caption = label_for(tag) })
+      local name = row.add({ type = "label", caption = label_for(player.force, tag) })
       name.style.width = 160
 
       local band = row.add({
@@ -453,6 +467,25 @@ function M.on_click(event)
   elseif name == "mts-reset-single" then
     update_band(player, nil, nil)
   end
+end
+
+--- The label checkbox. Applies immediately like everything else in the panel; the panel is
+--- rebuilt so the manager and heading pick the name back up.
+function M.on_checked(event)
+  local element = event.element
+  if not (element and element.valid) then return end
+  if element.name ~= "mts-show-label" then return end
+
+  local player = game.get_player(event.player_index)
+  if not player then return end
+
+  local ref = storage.open_panel and storage.open_panel[player.index]
+  if not ref then return end
+  local tag = find_tag(player, ref.tag_number)
+  if not tag then return end
+
+  tags.set_label_visible(tag, element.state)
+  M.open_single(player, tag)
 end
 
 --- Driven from the poll so the status line follows the map while the panel is open.

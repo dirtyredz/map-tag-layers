@@ -51,6 +51,11 @@ script.on_event(defines.events.on_chart_tag_modified, function(event)
   -- Parking a tag moves it between surfaces, which is itself a modification. Without this the
   -- handler re-enters every time a band hides or shows a tag.
   if tags.is_suppressed() then return end
+
+  -- If they renamed a tag whose label is hidden, the text they just typed is the real one and
+  -- the stored copy is stale. Without this the rename would silently vanish.
+  tags.on_tag_modified(event.tag)
+
   maybe_open_panel(event)
 end)
 
@@ -68,6 +73,7 @@ end)
 
 script.on_event(defines.events.on_gui_click, gui.on_click)
 script.on_event(defines.events.on_gui_closed, gui.on_closed)
+script.on_event(defines.events.on_gui_checked_state_changed, gui.on_checked)
 
 script.on_event("map-tag-scale-open-manager", function(event)
   local player = game.get_player(event.player_index)

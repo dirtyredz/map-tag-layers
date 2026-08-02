@@ -171,6 +171,88 @@ end
 -- Editing
 ----------------------------------------------------------------------------------------------
 
+local function ensure_record(tag)
+  local bucket = bucket_for(tag.force)
+  local record = bucket[tag.tag_number]
+  if not record then
+    record = { tag = tag, home_surface_index = tag.surface.index, parked = false }
+    bucket[tag.tag_number] = record
+  else
+    -- The caller may hold a fresher handle than the one stored.
+    record.tag = tag
+    if not record.parked then
+      record.home_surface_index = tag.surface.index
+    end
+  end
+  return record, bucket
+end
+
+--- Drop a record that no longer says anything, so an untouched tag costs nothing.
+local function prune(bucket, tag_number, record)
+  if not record.outer_zoom and not record.inner_zoom and record.hidden_text == nil then
+    unpark(record)
+    bucket[tag_number] = nil
+  end
+end
+
+--- Is this tag's label drawn on the map?
+function M.label_visible(force, tag_number)
+  local record = M.get(force, tag_number)
+  return not (record and record.hidden_text ~= nil)
+end
+
+--- The tag's real text, which lives in the record rather than on the tag while the label is
+--- hidden. Anything showing a tag to the player wants this, not `tag.text`.
+function M.text_of(force, tag_number)
+  local record = M.get(force, tag_number)
+  if record and record.hidden_text ~= nil then return record.hidden_text end
+  if record and record.tag and record.tag.valid then return record.tag.text end
+  return nil
+end
+
+--- Show or hide a tag's label on the map.
+---
+--- There is no vanilla control for this: `tag.text` is both what gets drawn and what map search
+--- matches, so hiding the label means blanking the text and holding it here.
+function M.set_label_visible(tag, visible)
+  if not (tag and tag.valid) then return false, "invalid-tag" end
+
+  local record, bucket = ensure_record(tag)
+
+  if visible then
+    if record.hidden_text ~= nil then
+      suppress = true
+      tag.text = record.hidden_text
+      suppress = false
+      record.hidden_text = nil
+    end
+  elseif record.hidden_text == nil then
+    record.hidden_text = tag.text or ""
+    suppress = true
+    tag.text = ""
+    suppress = false
+  end
+
+  prune(bucket, tag.tag_number, record)
+  return true
+end
+
+--- Called when the player edits a tag. If they typed a new name while the label was hidden, the
+--- text they just entered is the real one and the stored copy is stale -- keep theirs and hide
+--- it again, rather than silently reverting what they typed.
+function M.on_tag_modified(tag)
+  if not (tag and tag.valid) then return end
+  local record = M.get(tag.force, tag.tag_number)
+  if not record or record.hidden_text == nil then return end
+
+  if tag.text and tag.text ~= "" then
+    record.hidden_text = tag.text
+    suppress = true
+    tag.text = ""
+    suppress = false
+  end
+end
+
 --- Set or clear a tag's band. Passing nil for both limits removes the band entirely and hands
 --- the tag back to the game.
 ---
@@ -187,35 +269,18 @@ function M.set_band(tag, outer_zoom, inner_zoom)
     return false, "empty-band"
   end
 
-  local force = tag.force
-  local bucket = bucket_for(force)
-  local record = bucket[tag.tag_number]
-
-  if not outer_zoom and not inner_zoom then
-    if record then
-      unpark(record)
-      bucket[tag.tag_number] = nil
-    end
-    return true
-  end
-
-  if not record then
-    record = {
-      tag = tag,
-      home_surface_index = tag.surface.index,
-      parked = false,
-    }
-    bucket[tag.tag_number] = record
-  else
-    -- The caller may hold a fresher handle than the one stored.
-    record.tag = tag
-    if not record.parked then
-      record.home_surface_index = tag.surface.index
-    end
-  end
+  local record, bucket = ensure_record(tag)
 
   record.outer_zoom = outer_zoom
   record.inner_zoom = inner_zoom
+
+  -- Clearing both limits releases the tag, but only if nothing else is still being tracked for
+  -- it -- a hidden label has to outlive the band.
+  if not outer_zoom and not inner_zoom then
+    unpark(record)
+  end
+  prune(bucket, tag.tag_number, record)
+
   return true
 end
 
@@ -225,6 +290,13 @@ function M.forget(force, tag_number)
   local record = bucket[tag_number]
   if record then
     unpark(record)
+    -- Hand the label back before dropping the record, or the text is gone for good: it exists
+    -- nowhere else once the tag itself has been blanked.
+    if record.hidden_text ~= nil and record.tag and record.tag.valid then
+      suppress = true
+      record.tag.text = record.hidden_text
+      suppress = false
+    end
     bucket[tag_number] = nil
   end
 end
@@ -270,6 +342,14 @@ function M.restore_all()
     for tag_number, record in pairs(bucket) do
       if record.tag and record.tag.valid then
         unpark(record)
+        -- Labels come back too. A hidden label lives only in this record, so an upgrade that
+        -- lost it would take the tag's name with it.
+        if record.hidden_text ~= nil then
+          suppress = true
+          record.tag.text = record.hidden_text
+          suppress = false
+          record.hidden_text = nil
+        end
       else
         bucket[tag_number] = nil
       end

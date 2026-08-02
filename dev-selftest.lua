@@ -160,6 +160,56 @@ local function run()
 
   ----------------------------------------------------------------------------------------------
   note("")
+  note("label hiding:")
+  ----------------------------------------------------------------------------------------------
+  -- The text exists nowhere but our record while the label is hidden, so every path that could
+  -- drop the record has to hand it back first. Losing it would lose the tag's name outright.
+
+  local labelled = new_tag(-32, -32, "smelter block")
+  if not labelled then
+    note("  FAIL could not create the tag")
+    failures = failures + 1
+  else
+    check("label starts visible", tags.label_visible(force, labelled.tag_number))
+
+    tags.set_label_visible(labelled, false)
+    check("tag text is blanked", labelled.text == "")
+    check("label reads as hidden", not tags.label_visible(force, labelled.tag_number))
+    check("text is still readable through the mod",
+      tags.text_of(force, labelled.tag_number) == "smelter block")
+
+    -- Renaming a tag whose label is hidden must keep the new name, not revert it.
+    labelled.text = "renamed block"
+    tags.on_tag_modified(labelled)
+    check("a rename while hidden is kept",
+      tags.text_of(force, labelled.tag_number) == "renamed block")
+    check("and is re-hidden", labelled.text == "")
+
+    tags.set_label_visible(labelled, true)
+    check("text comes back", labelled.text == "renamed block")
+    check("record is dropped once nothing is tracked",
+      tags.get(force, labelled.tag_number) == nil)
+
+    -- A hidden label has to outlive its band rather than being cleared with it.
+    tags.set_label_visible(labelled, false)
+    tags.set_band(labelled, 0.1, 0.5)
+    tags.set_band(labelled, nil, nil)
+    check("clearing the band keeps the hidden label",
+      tags.get(force, labelled.tag_number) ~= nil and labelled.text == "")
+
+    tags.forget(force, labelled.tag_number)
+    check("forget hands the text back", labelled.text == "renamed block")
+
+    -- And an upgrade must not swallow it either.
+    tags.set_label_visible(labelled, false)
+    tags.restore_all()
+    check("restore_all hands the text back", labelled.text == "renamed block")
+
+    labelled.destroy()
+  end
+
+  ----------------------------------------------------------------------------------------------
+  note("")
   note("home surface tracking:")
   ----------------------------------------------------------------------------------------------
   -- "Go to" must send the player to where the tag lives, not to where it is hiding. A parked tag
