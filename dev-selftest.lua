@@ -22,6 +22,25 @@ local function run()
     log_lines[#log_lines + 1] = string.format(fmt, ...)
   end
 
+  -- Question 0, and the one that decides the whole design: is there any GUI anchor for the
+  -- popup you get when clicking a map tag? The docs say no, but they are summarised second
+  -- hand, so dump what this build actually defines and settle it.
+  local function dump_defines(label, tbl)
+    local keys = {}
+    for k in pairs(tbl) do keys[#keys + 1] = k end
+    table.sort(keys)
+    note("%s (%d entries):", label, #keys)
+    for _, k in ipairs(keys) do
+      local flag = ""
+      if k:find("tag") or k:find("chart") or k:find("map") then flag = "   <-- TAG/CHART/MAP" end
+      note("  %s%s", k, flag)
+    end
+  end
+
+  dump_defines("defines.relative_gui_type", defines.relative_gui_type)
+  dump_defines("defines.gui_type", defines.gui_type)
+  note("")
+
   local surface = game.surfaces[1]
   note("surface: %s", surface.name)
 

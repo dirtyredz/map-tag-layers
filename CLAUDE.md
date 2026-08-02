@@ -49,6 +49,34 @@ a release.
   [t=133010](https://forums.factorio.com/viewtopic.php?t=133010)) have **zero developer
   replies**, so the mod is not about to be made redundant.
 
+## The vanilla tag popup cannot be extended — verified, stop re-checking
+
+The obvious design is a size control inside the dialog you get when clicking a tag ("Tag
+properties") or placing one ("New tag"). **The engine does not permit it, in any direction.**
+Both dialogs are vanilla — `core/locale/en/core.cfg` has a `[gui-tag-edit]` section with
+`title-create`, `title-edit`, `snapping`, `delete` and `last-user`, matching them exactly, so
+the Snapping row is not a mod injecting into the window.
+
+Four independent checks, all negative:
+
+1. **No GUI anchor.** `defines.relative_gui_type` dumped from the running 2.1.12 game has 79
+   entries and not one contains `tag`, `chart` or `map`. Anchoring is therefore impossible.
+2. **No open event.** `defines.gui_type` has 21 entries, likewise none tag-related, so
+   `on_gui_opened` never fires for the tag dialog.
+3. **No polling fallback.** `LuaCustomChartTag` is absent from the `opened` type union on both
+   `LuaPlayer` and `LuaControl`, so `player.opened` will never report a tag.
+4. **No selection state.** `LuaCustomChartTag` exposes no `selected`. The engine clearly tracks
+   it — `custom_tag_selected_overlay_tint` exists in utility-constants — but does not expose it.
+
+This is why the trains-via-interrupt trick does not transfer: `train_stop_gui` *is* in
+`relative_gui_type` because a train stop is an entity with an ordinary entity GUI. A map tag is
+not an entity, and nothing about its dialog is visible to a mod.
+
+**The only hooks that exist** are `on_chart_tag_added`, `on_chart_tag_modified` and
+`on_chart_tag_removed`, all carrying `tag` and `player_index`, all firing on Confirm — that is,
+after the dialog has closed. Any per-tag UI has to be built on those, which means it can follow
+the vanilla dialog but never live inside it.
+
 ## Inferred — do not trust without checking
 
 - **What `18` and `8` actually mean is undocumented.** The prototype docs claim both default to
