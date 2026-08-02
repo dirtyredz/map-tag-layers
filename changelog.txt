@@ -1,4 +1,22 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.2.0
+Date: 2026-08-02
+  Features:
+    - Named layers. A layer is a zoom range with a name, shared by every tag on it, so moving
+      the range moves all of them instead of editing tags one at a time. Starts with Landmark,
+      District and Detail.
+    - Apply a layer to every tag sharing an icon in one action.
+    - New tags can start on a chosen layer.
+    - Search and filter the tag list, including showing only tags hidden right now.
+    - Option to keep a tag's name for the list and for search without drawing it on the map.
+    - Go to, which centres the map on a tag. Works for hidden tags too.
+  Changes:
+    - Renamed from Map Tag Scale. What the mod does is decide which tags appear at which zoom,
+      not resize them.
+    - Per-tag icon resizing is gone. Drawn icons cannot be clicked, so a resized tag was
+      decoration over a normal-sized click target. Use the global size settings instead, which
+      the game draws itself and which keep tags clickable.
+---------------------------------------------------------------------------------------------------
 Version: 0.1.0
 Date: 2026-08-02
   Features:

@@ -11,6 +11,7 @@
 
 local tags = require("tags")
 local gui = require("gui")
+local layers = require("layers")
 
 local SELF_TEST = false
 local DEBUG_DUMP = false
@@ -44,6 +45,15 @@ end
 
 script.on_event(defines.events.on_chart_tag_added, function(event)
   if tags.is_suppressed() then return end
+
+  -- A default layer means new tags land somewhere sensible instead of always-visible, which is
+  -- the whole point for anyone who has settled on a set of layers.
+  local default_layer = layers.default_layer_id()
+  if default_layer and event.tag and event.tag.valid then
+    tags.set_layer(event.tag, default_layer)
+    tags.evaluate()
+  end
+
   maybe_open_panel(event)
 end)
 
@@ -74,6 +84,9 @@ end)
 script.on_event(defines.events.on_gui_click, gui.on_click)
 script.on_event(defines.events.on_gui_closed, gui.on_closed)
 script.on_event(defines.events.on_gui_checked_state_changed, gui.on_checked)
+script.on_event(defines.events.on_gui_selection_state_changed, gui.on_selection)
+script.on_event(defines.events.on_gui_text_changed, gui.on_text_changed)
+script.on_event(defines.events.on_gui_confirmed, gui.on_confirmed)
 
 script.on_event("map-tag-layers-open-manager", function(event)
   local player = game.get_player(event.player_index)

@@ -11,6 +11,8 @@
 -- Drawing our own icon was tried first and abandoned: renderings cannot be clicked, which made
 -- a resized tag decoration sitting on top of a normal-sized click target. See CLAUDE.md.
 
+local layers = require("layers")
+
 local M = {}
 
 local PARKING_SURFACE = "map-tag-layers-hidden"
@@ -71,8 +73,10 @@ function M.shows_at(force, tag_number, zoom)
   local record = M.get(force, tag_number)
   if not record then return true end
   if not zoom then return true end
-  if record.outer_zoom and zoom < record.outer_zoom then return false end
-  if record.inner_zoom and zoom > record.inner_zoom then return false end
+  -- Through M rather than the local, because effective_range is defined further down.
+  local outer, inner = M.effective_range(record)
+  if outer and zoom < outer then return false end
+  if inner and zoom > inner then return false end
   return true
 end
 
@@ -107,11 +111,26 @@ local function unpark(record)
   record.parked = false
 end
 
+--- The range a record actually obeys. A tag on a layer follows the layer; a tag with its own
+--- limits follows those. Layer wins, so moving a layer moves everything on it.
+local function effective_range(record)
+  if record.layer_id then
+    local layer = layers.get(record.layer_id)
+    if layer then return layer.outer_zoom, layer.inner_zoom end
+    -- Layer deleted out from under it. Fall through to the tag's own limits rather than
+    -- hiding it on the strength of a range that no longer exists.
+  end
+  return record.outer_zoom, record.inner_zoom
+end
+
+M.effective_range = effective_range
+
 --- A zoom is inside the band when it is not past either limit. Either limit may be unset.
 --- Larger zoom means closer in.
 local function in_band(record, zoom)
-  if record.outer_zoom and zoom < record.outer_zoom then return false end
-  if record.inner_zoom and zoom > record.inner_zoom then return false end
+  local outer, inner = effective_range(record)
+  if outer and zoom < outer then return false end
+  if inner and zoom > inner then return false end
   return true
 end
 
@@ -189,10 +208,60 @@ end
 
 --- Drop a record that no longer says anything, so an untouched tag costs nothing.
 local function prune(bucket, tag_number, record)
-  if not record.outer_zoom and not record.inner_zoom and record.hidden_text == nil then
+  if not record.outer_zoom and not record.inner_zoom
+      and not record.layer_id and record.hidden_text == nil then
     unpark(record)
     bucket[tag_number] = nil
   end
+end
+
+--- Put a tag on a layer, or pass nil to take it off one. A tag on a layer keeps any custom
+--- limits it had underneath, so coming off the layer returns it to what it was rather than to
+--- nothing.
+function M.set_layer(tag, layer_id)
+  if not (tag and tag.valid) then return false, "invalid-tag" end
+  local record, bucket = ensure_record(tag)
+  record.layer_id = layer_id
+  prune(bucket, tag.tag_number, record)
+  return true
+end
+
+function M.layer_of(force, tag_number)
+  local record = M.get(force, tag_number)
+  return record and record.layer_id or nil
+end
+
+--- Take every tag off a layer that is being deleted, so none is left pointing at a range that
+--- no longer exists. Records that were only tracking the layer are dropped entirely.
+function M.release_layer(force, layer_id)
+  local bucket = store()[force.index]
+  if not bucket then return end
+  for tag_number, record in pairs(bucket) do
+    if record.layer_id == layer_id then
+      record.layer_id = nil
+      unpark(record)
+      prune(bucket, tag_number, record)
+    end
+  end
+end
+
+--- Every tag on this surface sharing an icon with the given one, for bulk assignment. Matching
+--- is on type and name together: [item=iron-plate] and [virtual-signal=iron-plate] are not the
+--- same marker even though their names match.
+function M.same_icon_tags(force, surface, icon)
+  local out = {}
+  if not (icon and icon.name) then return out end
+  local want_type = icon.type or "item"
+
+  for _, entry in pairs(M.list_for(force, surface)) do
+    local other = entry.tag.valid and entry.tag.icon or nil
+    -- A tag we are hiding the label of still has its icon; a tag on the parking surface is
+    -- included because list_for reports it against its home surface.
+    if other and other.name == icon.name and (other.type or "item") == want_type then
+      out[#out + 1] = entry.tag
+    end
+  end
+  return out
 end
 
 --- Is this tag's label drawn on the map?
@@ -318,10 +387,12 @@ function M.list_for(force, surface)
     if record.tag and record.tag.valid
         and (record.home_surface_index == surface.index or record.tag.surface == surface) then
       seen[tag_number] = true
+      local outer, inner = effective_range(record)
       out[#out + 1] = {
         tag = record.tag,
-        outer_zoom = record.outer_zoom,
-        inner_zoom = record.inner_zoom,
+        outer_zoom = outer,
+        inner_zoom = inner,
+        layer_id = record.layer_id,
         parked = record.parked,
       }
     end

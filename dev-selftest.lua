@@ -5,6 +5,7 @@
 -- storage, parking, and the safety net that brings stranded tags home -- is covered here.
 
 local tags = require("tags")
+local layers = require("layers")
 
 local OUT = "map-tag-layers-selftest.txt"
 local PARKING = "map-tag-layers-hidden"
@@ -156,6 +157,55 @@ local function run()
     tags.forget(force, banded.tag_number)
     check("forget clears the band", tags.get(force, banded.tag_number) == nil)
     check("forget leaves the tag alone", banded.valid and banded.surface == surface)
+  end
+
+  ----------------------------------------------------------------------------------------------
+  note("")
+  note("layers:")
+  ----------------------------------------------------------------------------------------------
+
+
+  local seeded = layers.all()
+  check("layers are seeded", #seeded == 3)
+
+  local landmark = seeded[1]
+  local layered = new_tag(96, 96, "layered")
+  if not layered then
+    note("  FAIL could not create the tag")
+    failures = failures + 1
+  else
+    tags.set_layer(layered, landmark.id)
+    check("tag is on the layer", tags.layer_of(force, layered.tag_number) == landmark.id)
+
+    -- The point of layers: the range lives on the layer, so the tag reports the layer's.
+    layers.set_range(landmark.id, 0.1, 0.5)
+    local record = tags.get(force, layered.tag_number)
+    local outer, inner = tags.effective_range(record)
+    check("tag follows the layer's range", outer == 0.1 and inner == 0.5)
+
+    -- Moving the layer moves every tag on it, without touching the tags.
+    layers.set_range(landmark.id, 0.2, 0.6)
+    outer, inner = tags.effective_range(record)
+    check("moving the layer moves the tag", outer == 0.2 and inner == 0.6)
+
+    check("an inverted layer range is refused", layers.set_range(landmark.id, 0.9, 0.1) == false)
+
+    -- A layer beats the tag's own limits rather than being merged with them.
+    tags.set_band(layered, 0.01, 0.02)
+    outer, inner = tags.effective_range(record)
+    check("layer wins over the tag's own limits", outer == 0.2 and inner == 0.6)
+
+    -- Deleting a layer must not strand tags pointing at a range that is gone.
+    layers.delete(landmark.id, function(deleted) tags.release_layer(force, deleted) end)
+    check("layer is gone", layers.get(landmark.id) == nil)
+    check("tag came off the deleted layer", tags.layer_of(force, layered.tag_number) == nil)
+
+    record = tags.get(force, layered.tag_number)
+    outer, inner = tags.effective_range(record)
+    check("tag falls back to its own limits", outer == 0.01 and inner == 0.02)
+
+    tags.forget(force, layered.tag_number)
+    layered.destroy()
   end
 
   ----------------------------------------------------------------------------------------------

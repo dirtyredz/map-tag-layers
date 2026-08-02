@@ -33,8 +33,23 @@ at the top says whether the tag is shown or hidden at your current view, and it 
 move the map, so you can see what a limit does rather than working it out from numbers.
 
 **For a tag you made earlier**, click the **Map tag visibility** button in the shortcut bar, or
-press **Ctrl+Shift+M**. That lists every tag on the surface with its limits and whether it's
-hidden right now, and each row has an Edit button.
+press **Ctrl+Shift+M**. That lists every tag on the surface with its layer, its limits and
+whether it's hidden right now, and each row has Go to and Edit.
+
+## Layers
+
+Setting two limits per tag doesn't scale — two hundred tags shouldn't mean two hundred pairs of
+numbers kept in agreement by hand. A **layer** is that pair, named once and shared.
+
+The mod starts with three: **Landmark**, **District** and **Detail**. Set a layer's range the
+same way you'd set a tag's — zoom to where its tags should disappear and press *Set outer* or
+*Set inner* — then put tags on it. Move the layer's range later and every tag on it follows.
+
+- **Apply to all like this** puts every tag sharing an icon onto the same layer in one go.
+- **New tags start on** picks a layer for tags you place from then on.
+- Rename, add and delete layers in the same window. Deleting one just takes its tags off it.
+- A tag on a layer follows the layer. Set it back to **No layer** and any limits of its own come
+  back.
 
 > The panel can only open by itself when a tag is actually created or changed — the game gives
 > mods no way to know you opened one and closed it unchanged. That's what the list is for.
