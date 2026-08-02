@@ -12,8 +12,20 @@
 
 local M = {}
 
--- SignalID.type -> sprite path prefix. `type` is nil for items.
-local SPRITE_PREFIX = {
+-- Drawn as rich text rather than as a sprite, which is not a detail.
+--
+-- draw_sprite has no zoom option at all: a chart-mode sprite is sized in world units, so it
+-- shrinks as you zoom out -- backwards from what a map tag should do, and the reason the first
+-- attempt looked tiny at 1x and no bigger at 8x. draw_text has scale_with_zoom, documented as
+-- "always being the same size on screen", which is exactly how vanilla draws a tag. Getting an
+-- icon out of draw_text means rich text.
+--
+-- The alternative was counter-scaling a sprite by 1/zoom every tick per player, which costs a
+-- per-tick poll and leans on player.zoom being multiplayer-safe. This needs neither.
+
+-- SignalID.type -> rich text key. `type` is nil for items. asteroid-chunk has no rich text
+-- form, so such a tag simply keeps its vanilla icon.
+local RICH_TEXT_KEY = {
   item = "item",
   fluid = "fluid",
   virtual = "virtual-signal",
@@ -21,7 +33,6 @@ local SPRITE_PREFIX = {
   entity = "entity",
   quality = "quality",
   ["space-location"] = "space-location",
-  ["asteroid-chunk"] = "asteroid-chunk",
 }
 
 -- True while we are writing to a tag ourselves, so the resulting on_chart_tag_modified can be
@@ -32,13 +43,17 @@ function M.is_suppressed()
   return suppress
 end
 
-local function sprite_path(icon)
+local function icon_markup(icon)
   if not icon or not icon.name then return nil end
-  local prefix = SPRITE_PREFIX[icon.type or "item"]
-  if not prefix then return nil end
-  local path = prefix .. "/" .. icon.name
-  if not helpers.is_valid_sprite_path(path) then return nil end
-  return path
+  local key = RICH_TEXT_KEY[icon.type or "item"]
+  if not key then return nil end
+  return "[" .. key .. "=" .. icon.name .. "]"
+end
+
+--- True if we can draw this icon ourselves. A tag whose icon we cannot represent is left
+--- entirely alone rather than being blanked and then drawn as nothing.
+function M.can_draw(icon)
+  return icon_markup(icon) ~= nil
 end
 
 local function store()
@@ -75,23 +90,27 @@ end
 local function draw(tag, record)
   destroy_render(record)
 
-  local path = sprite_path(record.icon)
-  if not path then return end
+  local markup = icon_markup(record.icon)
+  if not markup then return end
 
-  -- base_scale calibrates "our sprite at size 1.0 looks like a vanilla tag". The vanilla
-  -- constants (18 and 8) are undocumented, so this is a startup setting rather than a guess
-  -- baked into the code -- see CLAUDE.md.
+  -- base calibrates "our icon at size 1.0 looks like a vanilla tag". The constant that governs
+  -- vanilla's size is undocumented, so this is a setting rather than a guess baked into code.
   local base = settings.startup["map-tag-scale-base"].value
-  local scale = base * record.scale
 
-  record.render = rendering.draw_sprite({
-    sprite = path,
+  record.render = rendering.draw_text({
+    text = markup,
+    use_rich_text = true,
     target = tag.position,
     surface = tag.surface,
     forces = { tag.force },
+    color = { 1, 1, 1 },
+    scale = base * record.scale,
+    -- The whole point: constant on-screen size, so the icon behaves like a tag instead of
+    -- like an object lying on the ground.
+    scale_with_zoom = true,
     render_mode = "chart",
-    x_scale = scale,
-    y_scale = scale,
+    alignment = "center",
+    vertical_alignment = "middle",
   })
 end
 
@@ -122,6 +141,10 @@ function M.set_scale(tag, scale)
   local record = bucket[tag.tag_number]
 
   if not record then
+    -- An icon with no rich text form must not be blanked, or the tag would vanish entirely:
+    -- hidden by us and drawn by nobody.
+    if tag.icon and not M.can_draw(tag.icon) then return end
+
     -- First resize: remember the icon before blanking it, or it is gone for good.
     record = { icon = tag.icon, scale = scale }
     bucket[tag.tag_number] = record

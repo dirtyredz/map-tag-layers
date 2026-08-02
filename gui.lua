@@ -198,10 +198,6 @@ function M.on_click(event)
     if ref then
       local tag = find_tag(player, ref.surface_index, ref.tag_number)
       if tag then tags.set_scale(tag, 1.0) end
-      local frame = player.gui.screen["mts-single"]
-      if frame then
-        frame["mts-slider-single"] = nil
-      end
       destroy(player, "mts-single")
     end
   end

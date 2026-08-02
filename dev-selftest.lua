@@ -46,29 +46,36 @@ local function run()
   local surface = game.surfaces[1]
   note("surface: %s", surface.name)
 
-  -- Question 1. Chart-mode sprites at known scales, spaced far enough apart to stay distinct
-  -- when zoomed out.
+  -- Chart-mode rich text at known scales.
+  --
+  -- draw_sprite was tried first and is the wrong tool: it has no zoom option at all, so a
+  -- chart-mode sprite is sized in world units and shrinks as you zoom out. In game that looked
+  -- tiny at 1x and no larger at 8x. draw_text has scale_with_zoom, which holds a constant
+  -- on-screen size the way vanilla draws a tag, and rich text is how an icon gets into it.
   local drawn = 0
   for i, scale in ipairs(SCALES) do
-    local ok, result = pcall(rendering.draw_sprite, {
-      sprite = "item/iron-plate",
+    local ok, result = pcall(rendering.draw_text, {
+      text = "[item=iron-plate]",
+      use_rich_text = true,
       target = { x = i * 32, y = 0 },
       surface = surface,
+      color = { 1, 1, 1 },
+      scale = scale,
+      scale_with_zoom = true,
       render_mode = "chart",
-      x_scale = scale,
-      y_scale = scale,
+      alignment = "center",
+      vertical_alignment = "middle",
     })
     if ok and result and result.valid then
       drawn = drawn + 1
-      note("drew chart sprite %d at x=%d scale=%s", i, i * 32, tostring(scale))
-      -- The docs say scale stays writable after creation; per-tag sizing needs that.
-      local mutable = pcall(function() result.x_scale = scale end)
-      note("  x_scale writable after creation: %s", tostring(mutable))
+      note("drew chart text %d at x=%d scale=%s", i, i * 32, tostring(scale))
+      local mutable = pcall(function() result.scale = scale end)
+      note("  scale writable after creation: %s", tostring(mutable))
     else
-      note("FAILED to draw chart sprite %d: %s", i, tostring(result))
+      note("FAILED to draw chart text %d: %s", i, tostring(result))
     end
   end
-  note("chart sprites drawn: %d/%d", drawn, #SCALES)
+  note("chart rich text drawn: %d/%d", drawn, #SCALES)
 
   -- A game-mode sprite at the same spot, as the control: if the chart one behaves identically
   -- in the world view, render_mode is not doing what the docs claim.

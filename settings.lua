@@ -25,15 +25,18 @@ data:extend({
     order = "a-b",
   },
 
-  -- Calibration for per-tag sizing: how large our own sprite is drawn when a tag is set to
-  -- 1.0x. It should match a vanilla tag's apparent size, but the constant that governs that is
+  -- Calibration for per-tag sizing: how large our own icon is drawn when a tag is set to 1.0x.
+  -- It should match a vanilla tag's apparent size, but the constant that governs that is
   -- undocumented, so it is exposed rather than guessed at in code. Adjust once, in game, until
   -- a resized tag at 1.0x matches an untouched one.
+  --
+  -- The default is a starting point, not a measurement: this is a draw_text scale, so it is in
+  -- font-size units and nothing about vanilla's 18 tells us what matches.
   {
     type = "double-setting",
     name = "map-tag-scale-base",
     setting_type = "startup",
-    default_value = 1.0,
+    default_value = 2.0,
     minimum_value = 0.05,
     maximum_value = 20.0,
     order = "b-a",

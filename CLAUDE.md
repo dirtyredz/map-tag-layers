@@ -54,6 +54,25 @@ a release.
   early 2.0, which is what older forum threads describe.
 - `defines.render_mode` is `game` / `chart` / `chart_zoomed_in` — a coarse zoom bucket that
   costs nothing to read.
+- **Draw resized tags with `draw_text` + rich text, never `draw_sprite`.** This was got wrong
+  once and the owner caught it in game: a resized tag was tiny at 1x and *no larger* at 8x.
+  - `draw_sprite` has **no zoom parameter of any kind** (checked against its complete parameter
+    list). A chart-mode sprite is sized in world units, so it shrinks as you zoom out — backwards
+    for a map tag, and unfixable by turning the scale up, which only makes it correct at one
+    zoom level.
+  - `draw_text` has `scale_with_zoom`, documented as: true means "always being the same size on
+    screen". That is how vanilla draws a tag.
+  - `use_rich_text` ("If rich text rendering is enabled. Defaults to false.") is how an icon
+    gets into a text rendering, as `[item=name]`, `[virtual-signal=name]` and so on.
+  - The alternative was counter-scaling a sprite by `1/zoom` every tick per player. That costs a
+    per-tick poll and depends on `player.zoom` being multiplayer-safe. The text route needs
+    neither, which is why it is the design.
+  - `asteroid-chunk` has no rich text form, so such tags are left alone rather than blanked and
+    drawn as nothing.
+- **Chart mode ignores `render_layer` above 190** (boskid: layers 213–216 also work, the rest do
+  not, and chart rendering "wasn't adjusted to support all render layers"). `draw_text` has no
+  `render_layer` parameter, so this does not bite the current design — but it would if anything
+  goes back to sprites.
 - **No prior art.** Portal searches for `map tag`, `tag size` and `zoom` turn up tag *creation*
   and organisation mods (Schall Map Tag, Quick Map Tag, Map Tag Generator, Map Tags) and camera
   mods (Extra Zoom, Infinizoom, Zooom, Perfect Zoom). Schall Map Tag's page confirms it only
@@ -104,14 +123,13 @@ the vanilla dialog but never live inside it.
   size to 2.0 with max at 1.0 and screenshot the map, then raise max and screenshot again. If
   the first screenshot is unchanged from vanilla, the ceiling is the real governor and the two
   settings should probably be collapsed into one that moves both.
-- Whether a chart-mode sprite scales in world units (shrinking as you zoom out) or screen units.
-  Per-tag sizing needs the answer: growing a tag on zoom-out means counter-scaling by `1/zoom`,
-  but only if the engine is not already doing it. `dev-selftest.lua` draws four sprites at known
-  scales to settle this by screenshot.
 - Whether reading `player.zoom` is multiplayer-safe. Wube's StrangePan said zoom was "completely
   rewritten and moved to game state", and being game state is what would make it deterministic
   across clients — but that has not been tested here, and branching game state on a per-client
   value is the classic desync. Older posts claiming it is unsafe predate the move.
+
+  **Moot for the current design**, which never reads zoom. Only relevant if something later
+  wants genuinely zoom-dependent behaviour, such as tags appearing past a threshold.
 
 ## The design fork, if this goes past global sizing
 
