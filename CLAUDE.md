@@ -172,6 +172,28 @@ the vanilla dialog but never live inside it.
   **Moot for the current design**, which never reads zoom. Only relevant if something later
   wants genuinely zoom-dependent behaviour, such as tags appearing past a threshold.
 
+## Icon prototype scale — what the probe found
+
+Tested in game with three virtual signals, identical artwork, `IconData.scale` 1 / 2 / 4:
+
+- **An icon prototype's `scale` does change how large a chart tag draws it.** A tag is not
+  normalised into a fixed slot the way a GUI icon is. So "duplicate the icon at a bigger scale
+  and swap the tag to it" genuinely works as a way to get per-tag size.
+- **But the click target does not grow with it.** It stays the size the global constants give,
+  centred on the tag. A tag with a 4x icon is a big picture with a normal-sized hitbox.
+
+That second point is the same wall as every other approach: **only the global constants move
+size and clickability together.** The difference is that here the icon *is* the tag rather than
+a separate drawing, so the hitbox at least sits under the middle of what you see.
+
+Practical consequence: the sane combination is global scale for a comfortable click target,
+with per-tag icon scale layered on for emphasis. Per-tag icon scale is not a substitute for the
+global setting.
+
+Untested and important before building this for real: **what happens to a tag whose icon
+prototype no longer exists** because the mod was removed. Everything else here is
+non-destructive; that would not be.
+
 ## Per-tag *sizing* was built and then removed — do not rebuild it
 
 There was a working implementation that drew a resized icon per tag with `draw_text` +

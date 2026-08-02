@@ -134,6 +134,24 @@ local function run()
     tags.set_band(banded, nil, nil)
     check("clearing both limits removes the band", tags.get(force, banded.tag_number) == nil)
 
+    -- A band whose outer limit sits above its inner limit is empty: the tag would be hidden at
+    -- every zoom. Found in game by setting the two limits independently, which is easy to do by
+    -- accident because zoom numbers do not read as larger or smaller at a glance.
+    tags.set_band(banded, nil, nil)
+    local ok, reason = tags.set_band(banded, 0.9, 0.2)
+    check("an inverted band is refused", ok == false)
+    check("refusal says why", reason == "empty-band")
+    check("nothing is stored for a refused band", tags.get(force, banded.tag_number) == nil)
+
+    -- The refusal must not clobber a band that was already valid.
+    tags.set_band(banded, 0.1, 0.5)
+    tags.set_band(banded, 0.9, 0.2)
+    local kept_outer, kept_inner = tags.band_of(force, banded.tag_number)
+    check("a refused band leaves the old one intact", kept_outer == 0.1 and kept_inner == 0.5)
+
+    -- Equal limits are a hairline range, not an empty one, so they stay allowed.
+    check("equal limits are allowed", tags.set_band(banded, 0.4, 0.4) == true)
+
     tags.set_band(banded, 0.1, 0.5)
     tags.forget(force, banded.tag_number)
     check("forget clears the band", tags.get(force, banded.tag_number) == nil)

@@ -149,8 +149,20 @@ end
 
 --- Set or clear a tag's band. Passing nil for both limits removes the band entirely and hands
 --- the tag back to the game.
+---
+--- Returns false plus a reason when the band is refused, rather than storing something that
+--- cannot work.
 function M.set_band(tag, outer_zoom, inner_zoom)
-  if not (tag and tag.valid) then return end
+  if not (tag and tag.valid) then return false, "invalid-tag" end
+
+  -- An outer limit above the inner limit is an empty range: there is no zoom at which the tag
+  -- is visible, so it would vanish from the map and only be recoverable through the manager.
+  -- Easy to do by accident, since the two limits are set independently and a zoom number does
+  -- not read as larger or smaller at a glance.
+  if outer_zoom and inner_zoom and outer_zoom > inner_zoom then
+    return false, "empty-band"
+  end
+
   local force = tag.force
   local bucket = bucket_for(force)
   local record = bucket[tag.tag_number]
@@ -160,7 +172,7 @@ function M.set_band(tag, outer_zoom, inner_zoom)
       unpark(record)
       bucket[tag.tag_number] = nil
     end
-    return
+    return true
   end
 
   if not record then
@@ -180,6 +192,7 @@ function M.set_band(tag, outer_zoom, inner_zoom)
 
   record.outer_zoom = outer_zoom
   record.inner_zoom = inner_zoom
+  return true
 end
 
 function M.forget(force, tag_number)

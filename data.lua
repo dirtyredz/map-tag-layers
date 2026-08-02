@@ -30,12 +30,20 @@ data:extend({
 -- These are deliberately visible in the signal picker so they can be selected. That is also why
 -- they must not ship.
 
-local function probe(suffix, scale)
+-- Same artwork and geometry in all three, so the only variable is `scale`. They differ only by
+-- tint, which does not affect size, so they can be told apart both in the picker and on the map.
+
+local function probe(suffix, scale, tint)
   return {
     type = "virtual-signal",
     name = "mts-probe-" .. suffix,
     icons = {
-      { icon = "__base__/graphics/icons/iron-plate.png", icon_size = 64, scale = scale },
+      {
+        icon = "__base__/graphics/icons/iron-plate.png",
+        icon_size = 64,
+        scale = scale,
+        tint = tint,
+      },
     },
     subgroup = "virtual-signal-special",
     order = "zz-mts-" .. suffix,
@@ -43,7 +51,7 @@ local function probe(suffix, scale)
 end
 
 data:extend({
-  probe("scale1", 1),
-  probe("scale2", 2),
-  probe("scale4", 4),
+  probe("scale1", 1, { 1, 0.25, 0.25 }), -- red
+  probe("scale2", 2, { 0.3, 1, 0.3 }),   -- green
+  probe("scale4", 4, { 0.4, 0.6, 1 }),   -- blue
 })

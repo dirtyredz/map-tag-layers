@@ -51,6 +51,15 @@ local function destroy(player, name)
   if existing then existing.destroy() end
 end
 
+local function find_child(root, name)
+  if root.name == name then return root end
+  for _, child in pairs(root.children) do
+    local found = find_child(child, name)
+    if found then return found end
+  end
+  return nil
+end
+
 local function current_zoom(player)
   local ok, zoom = pcall(function() return player.zoom end)
   if ok and type(zoom) == "number" then return zoom end
@@ -139,6 +148,13 @@ function M.open_single(player, tag)
     outer, "mts-outer-current", "mts-outer-clear")
   limit_row(body, { "map-tag-scale.inner-limit" }, { "map-tag-scale.inner-limit-tooltip" },
     inner, "mts-inner-current", "mts-inner-clear")
+
+  local error_label = body.add({ type = "label", name = "mts-error", caption = "" })
+  error_label.style.font_color = { 1, 0.4, 0.4 }
+  error_label.style.top_padding = 4
+  error_label.style.single_line = false
+  error_label.style.maximal_width = 380
+  error_label.visible = false
 
   local footer = body.add({ type = "flow", direction = "horizontal" })
   footer.style.top_padding = 8
@@ -250,16 +266,36 @@ local function close_single(player, keep)
   destroy(player, "mts-single")
 end
 
---- Apply a change and rebuild the panel so its labels match what just happened.
+--- Apply a change and rebuild the panel so its labels match what just happened. A refused band
+--- leaves the old one in place and says why, rather than failing silently.
 local function update_band(player, outer, inner)
   local ref = storage.open_panel and storage.open_panel[player.index]
   if not ref then return end
   local tag = find_tag(player, ref.tag_number)
   if not tag then return end
 
-  tags.set_band(tag, outer, inner)
-  tags.evaluate()
+  local ok, reason = tags.set_band(tag, outer, inner)
+  if ok then
+    tags.evaluate()
+    ref.error = nil
+  else
+    ref.error = reason
+  end
+
+  local carried = ref.error
   M.open_single(player, tag)
+  local fresh = storage.open_panel[player.index]
+  if fresh then fresh.error = carried end
+  if carried then
+    local frame = player.gui.screen["mts-single"]
+    if frame then
+      local slot = find_child(frame, "mts-error")
+      if slot then
+        slot.caption = { "map-tag-scale.error-" .. carried }
+        slot.visible = true
+      end
+    end
+  end
 end
 
 function M.on_click(event)
