@@ -8,6 +8,20 @@ Keep the split below between **verified** and **inferred**. The research behind 
 done against the installed game's own data files and the 2.1 API docs; the parts that are still
 guesses are marked, and the self-test exists to settle them.
 
+## Self-test
+
+`dev-selftest.lua` runs from `on_init` when `SELF_TEST` is enabled in `control.lua`, and covers
+the per-tag lifecycle against a real chart tag it creates itself: icon remembered, icon blanked,
+sprite drawn, icon surviving a second resize, and everything handed back at 1.0x. **12 checks,
+all passing.** Add a case whenever a new API call is introduced.
+
+Two things it cannot cover: the GUI (`--create` never opens one) and what any of this actually
+looks like on a map.
+
+`require` is only legal during the loading stage — calling it from inside an event handler is a
+hard error, which is why `control.lua` requires `dev-selftest` at the top rather than inside
+`on_init`. Cost a round.
+
 ## What ships today
 
 Two startup settings multiplying `custom_tag_scale` and `custom_tag_max_scale` in

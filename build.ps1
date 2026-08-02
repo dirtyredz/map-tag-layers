@@ -32,7 +32,8 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 
 # Runtime files only. dev-selftest.lua is a harness and stays out of the release.
-foreach ($item in @("info.json", "settings.lua", "data-final-fixes.lua", "control.lua",
+foreach ($item in @("info.json", "settings.lua", "data.lua", "data-final-fixes.lua",
+                    "control.lua", "tags.lua", "gui.lua",
                     "changelog.txt", "README.md", "LICENSE")) {
     Copy-Item (Join-Path $src $item) $stage
 }

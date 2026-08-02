@@ -13,6 +13,8 @@
 -- Open the map after running and screenshot it: the four sprites sit in a row east of spawn at
 -- known scales, so their relative size at two zoom levels settles question 1 by inspection.
 
+local tags = require("tags")
+
 local OUT = "map-tag-scale-selftest.txt"
 local SCALES = { 0.5, 1, 2, 4 }
 
@@ -90,7 +92,71 @@ local function run()
     note("no player present - zoom readability untested (expected under --create)")
   end
 
+  -- The per-tag lifecycle, exercised against a real chart tag. This is the part that matters:
+  -- loading clean only proves the files parse, and the whole design turns on blanking an icon
+  -- and being able to hand it back.
+  local force = game.forces.player
+  local failures = 0
+  local function check(label, condition)
+    if condition then
+      note("  PASS %s", label)
+    else
+      failures = failures + 1
+      note("  FAIL %s", label)
+    end
+  end
+
+  note("")
+  note("per-tag lifecycle:")
+
+  -- add_chart_tag refuses positions that are not charted yet.
+  force.chart(surface, { { -64, -64 }, { 64, 64 } })
+
+  local original_icon = { type = "item", name = "iron-plate" }
+  local tag = force.add_chart_tag(surface, {
+    position = { x = 0, y = 0 },
+    icon = original_icon,
+    text = "selftest tag",
+  })
+
+  if not tag then
+    note("  FAIL could not create a chart tag - rest of lifecycle skipped")
+    failures = failures + 1
+  else
+    check("tag created with an icon", tag.icon ~= nil)
+    check("untouched tag reports scale 1.0", tags.scale_of(tag) == 1.0)
+
+    tags.set_scale(tag, 2.0)
+    local record = tags.get(tag)
+    check("record stored after resize", record ~= nil)
+    check("scale reads back as 2.0", tags.scale_of(tag) == 2.0)
+    check("original icon remembered", record and record.icon and record.icon.name == "iron-plate")
+    check("sprite drawn", record and record.render and record.render.valid)
+    check("vanilla icon blanked", tag.icon == nil)
+
+    -- Resizing again must not lose the remembered icon: the tag's own icon is nil by now, so
+    -- a naive re-read would overwrite it with nothing.
+    tags.set_scale(tag, 3.0)
+    local after = tags.get(tag)
+    check("icon survives a second resize", after and after.icon and after.icon.name == "iron-plate")
+    check("scale updated to 3.0", tags.scale_of(tag) == 3.0)
+
+    local render_before = after and after.render
+
+    tags.set_scale(tag, 1.0)
+    check("record cleared at 1.0", tags.get(tag) == nil)
+    check("icon handed back", tag.icon ~= nil and tag.icon.name == "iron-plate")
+    check("sprite destroyed", not (render_before and render_before.valid))
+
+    tag.destroy()
+  end
+
+  note("")
+  note("failures: %d", failures)
+
   helpers.write_file(OUT, table.concat(log_lines, "\n") .. "\n")
 end
 
-script.on_init(run)
+-- Returned as a module rather than registering on_init here: control.lua owns on_init now that
+-- the mod has runtime state to set up, and two handlers for one event would clobber each other.
+return { run = run }
