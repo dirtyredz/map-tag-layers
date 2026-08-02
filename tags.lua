@@ -203,11 +203,16 @@ end
 
 --- The tag's real text, which lives in the record rather than on the tag while the label is
 --- hidden. Anything showing a tag to the player wants this, not `tag.text`.
-function M.text_of(force, tag_number)
-  local record = M.get(force, tag_number)
+---
+--- Takes the tag rather than just its number, because the overwhelmingly common case is a tag
+--- with no record at all -- nothing banded, label visible -- and its text is simply its own. An
+--- earlier version keyed only on the record and so returned nil for every untracked tag, which
+--- meant names appeared in the lists only *after* hiding a label created a record.
+function M.text_of(force, tag)
+  if not (tag and tag.valid) then return nil end
+  local record = M.get(force, tag.tag_number)
   if record and record.hidden_text ~= nil then return record.hidden_text end
-  if record and record.tag and record.tag.valid then return record.tag.text end
-  return nil
+  return tag.text
 end
 
 --- Show or hide a tag's label on the map.

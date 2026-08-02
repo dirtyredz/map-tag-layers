@@ -172,17 +172,24 @@ local function run()
   else
     check("label starts visible", tags.label_visible(force, labelled.tag_number))
 
+    -- The ordinary case, and the one a record-only lookup gets wrong: an untracked tag has no
+    -- record, and its name still has to come back or the lists fall back to coordinates for
+    -- every tag anyone has ever named.
+    check("an untracked tag reports its own text",
+      tags.text_of(force, labelled) == "smelter block")
+    check("untracked means no record", tags.get(force, labelled.tag_number) == nil)
+
     tags.set_label_visible(labelled, false)
     check("tag text is blanked", labelled.text == "")
     check("label reads as hidden", not tags.label_visible(force, labelled.tag_number))
     check("text is still readable through the mod",
-      tags.text_of(force, labelled.tag_number) == "smelter block")
+      tags.text_of(force, labelled) == "smelter block")
 
     -- Renaming a tag whose label is hidden must keep the new name, not revert it.
     labelled.text = "renamed block"
     tags.on_tag_modified(labelled)
     check("a rename while hidden is kept",
-      tags.text_of(force, labelled.tag_number) == "renamed block")
+      tags.text_of(force, labelled) == "renamed block")
     check("and is re-hidden", labelled.text == "")
 
     tags.set_label_visible(labelled, true)

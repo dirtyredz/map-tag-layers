@@ -18,7 +18,7 @@ end
 --- Uses the stored text rather than tag.text, so a tag whose label is hidden is still shown by
 --- name in the mod's own lists -- hiding it on the map should not make it anonymous here.
 local function label_for(force, tag)
-  local text = tags.text_of(force, tag.tag_number)
+  local text = tags.text_of(force, tag)
   if text and text ~= "" then return text end
   return string.format("%d, %d", math.floor(tag.position.x + 0.5), math.floor(tag.position.y + 0.5))
 end
