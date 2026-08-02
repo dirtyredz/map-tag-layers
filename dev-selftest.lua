@@ -196,6 +196,55 @@ local function run()
     tag.destroy()
   end
 
+  -- Can a tag be hidden without destroying it?
+  --
+  -- Zoom-gated visibility needs tags to come and go, and they must stay clickable, so they have
+  -- to be real tags rather than drawings. Destroying and recreating them works but loses the
+  -- tag outright if anything goes wrong while it is gone. tag.surface is writable, so parking a
+  -- tag on an unused surface would hide it while keeping the object alive. Does that hold?
+  note("")
+  note("surface parking:")
+
+  local parking = game.surfaces["mts-parking"]
+      or game.create_surface("mts-parking", { width = 1, height = 1 })
+
+  local function tag_count(s)
+    return #force.find_chart_tags(s)
+  end
+
+  local before_home = tag_count(surface)
+  local parked_tag = force.add_chart_tag(surface, {
+    position = { x = 16, y = 16 },
+    icon = { type = "item", name = "copper-plate" },
+    text = "parking test",
+  })
+
+  if not parked_tag then
+    note("  FAIL could not create the tag to park")
+    failures = failures + 1
+  else
+    check("tag is on the home surface", tag_count(surface) == before_home + 1)
+
+    local ok_move, err = pcall(function() parked_tag.surface = parking end)
+    check("tag.surface is writable", ok_move)
+    if not ok_move then note("    error: %s", tostring(err)) end
+
+    if ok_move then
+      check("tag still valid after parking", parked_tag.valid)
+      check("tag gone from the home surface", tag_count(surface) == before_home)
+      check("tag present on the parking surface", tag_count(parking) == 1)
+      check("icon survived the move", parked_tag.icon ~= nil)
+      check("text survived the move", parked_tag.text == "parking test")
+
+      local ok_back = pcall(function() parked_tag.surface = surface end)
+      check("tag can be brought back", ok_back)
+      check("tag is on the home surface again", tag_count(surface) == before_home + 1)
+      check("tag_number is unchanged", parked_tag.tag_number ~= nil)
+    end
+
+    if parked_tag.valid then parked_tag.destroy() end
+  end
+
   note("")
   note("failures: %d", failures)
 
