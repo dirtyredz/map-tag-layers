@@ -1,0 +1,76 @@
+# map-tag-scale — notes for whoever works on this next
+
+A Factorio mod that makes custom map tags readable on a large map. Not yet published.
+General environment, testing and publishing practice is in the parent folder's
+[`../CLAUDE.md`](../CLAUDE.md) — read that first.
+
+Keep the split below between **verified** and **inferred**. The research behind this mod was
+done against the installed game's own data files and the 2.1 API docs; the parts that are still
+guesses are marked, and the self-test exists to settle them.
+
+## What ships today
+
+Two startup settings multiplying `custom_tag_scale` and `custom_tag_max_scale` in
+`utility-constants`, applied in `data-final-fixes.lua`. That is the whole runtime behaviour —
+tag size is prototype data, so there is nothing to do at runtime and `control.lua` is empty in
+a release.
+
+## Verified
+
+- **`LuaCustomChartTag` has no scale, size or zoom member.** It exposes only `icon`, `text`,
+  `position`, `tag_number`, `last_user`, `force`, `surface`, `valid` and `destroy()`. Per-tag
+  sizing of a vanilla tag is therefore **impossible** — this is not a gap in the search.
+- The only vanilla lever is global and data-stage, in
+  `data\core\prototypes\utility-constants.lua` (read directly from the 2.1.12 install):
+  `custom_tag_scale = 18`, `custom_tag_max_scale = 8`.
+- **`recipe_icon_scale = 2.5` is a different constant**, added in 2.0.67 for recipe icons drawn
+  on machines. Bilka's quote about icons being "scaled by 2.5 and by the machine's radius"
+  refers to that, not to tags. Web searches conflate the two — they are unrelated.
+- `ScriptRenderMode` is `"game" | "chart" | "build-cursor"`, and **`"chart"` draws on the map**.
+  This is what makes any per-tag or zoom-reactive design possible at all.
+- Render objects take `players` and `forces` filters, and `x_scale` / `y_scale` / `scale` /
+  `visible` / `target` / `sprite` stay read-write after creation. `draw_text` additionally has
+  `scale_with_zoom`.
+- `LuaPlayer.zoom` is read/write in 2.1 (reads clamp to `zoom_limits`). It was write-only in
+  early 2.0, which is what older forum threads describe.
+- `defines.render_mode` is `game` / `chart` / `chart_zoomed_in` — a coarse zoom bucket that
+  costs nothing to read.
+- **No prior art.** Portal searches for `map tag`, `tag size` and `zoom` turn up tag *creation*
+  and organisation mods (Schall Map Tag, Quick Map Tag, Map Tag Generator, Map Tags) and camera
+  mods (Extra Zoom, Infinizoom, Zooom, Perfect Zoom). Schall Map Tag's page confirms it only
+  aligns tags to chunks. Nothing sizes them.
+- Both feature requests asking Wube for this
+  ([t=122249](https://forums.factorio.com/viewtopic.php?t=122249),
+  [t=133010](https://forums.factorio.com/viewtopic.php?t=133010)) have **zero developer
+  replies**, so the mod is not about to be made redundant.
+
+## Inferred — do not trust without checking
+
+- **What `18` and `8` actually mean is undocumented.** The prototype docs claim both default to
+  `1.0`; the base game sets 18 and 8. Community discussion suggests `custom_tag_max_scale` is
+  the clamp that really limits on-screen size, i.e. raising `custom_tag_scale` alone may do
+  nothing until the ceiling moves too. That is why the two settings are separate multipliers —
+  move one at a time and watch.
+- Whether a chart-mode sprite scales in world units (shrinking as you zoom out) or screen units.
+  Per-tag sizing needs the answer: growing a tag on zoom-out means counter-scaling by `1/zoom`,
+  but only if the engine is not already doing it. `dev-selftest.lua` draws four sprites at known
+  scales to settle this by screenshot.
+- Whether reading `player.zoom` is multiplayer-safe. Wube's StrangePan said zoom was "completely
+  rewritten and moved to game state", and being game state is what would make it deterministic
+  across clients — but that has not been tested here, and branching game state on a per-client
+  value is the classic desync. Older posts claiming it is unsafe predate the move.
+
+## The design fork, if this goes past global sizing
+
+Per-tag scale and zoom-gated visibility both require abandoning the vanilla tag's own rendering
+and drawing chart-mode render objects instead. The cost is real: a rendering is decoration only,
+so you lose click-to-open, pinning, and the map-search integration that indexes tags (added in
+2.0). A hybrid that keeps the real tag and draws a scaled sprite beside it gets both, at the
+price of a doubled icon that cannot be suppressed.
+
+Decide that deliberately. Global sizing has none of these costs, which is why it shipped first.
+
+## Before publishing
+
+- No `thumbnail.png` yet — the portal requires one, and `build.ps1` currently warns and skips.
+- Not yet junctioned into `%APPDATA%\Factorio\mods\` on a clean machine; see `../CLAUDE.md`.

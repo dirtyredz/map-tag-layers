@@ -1,0 +1,10 @@
+{
+  "name": "map-tag-scale",
+  "version": "0.1.0",
+  "title": "Map Tag Scale",
+  "author": "Dirtyredz",
+  "factorio_version": "2.1",
+  "description": "Make map tags readable on a big map. Vanilla draws custom chart tags at a fixed size that gets lost in the noise once your base outgrows the screen; this lets you set how large they are drawn.",
+  "homepage": "https://github.com/dirtyredz/map-tag-scale",
+  "dependencies": ["base >= 2.1.0"]
+}

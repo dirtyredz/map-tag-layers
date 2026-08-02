@@ -1,0 +1,6 @@
+---------------------------------------------------------------------------------------------------
+Version: 0.1.0
+Date: 2026-08-02
+  Features:
+    - Startup settings for how large custom map tags are drawn, and for the ceiling that caps
+      how large they may get.
