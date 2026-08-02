@@ -24,7 +24,11 @@ Setting a tag back to **1.00x** hands it completely back to the game.
 
 ## Sizing all tags at once
 
-Two startup settings, under Settings → Mod settings → Startup:
+This is the option to reach for if you want tags that are **bigger and still easy to click**,
+because the game itself draws them — see the note under Details.
+
+> These are startup settings, so they can only be changed **from the main menu**, not from
+> inside a save: Settings → Mod settings → Startup. Factorio has to reload to apply them.
 
 - **Map tag size** — how large every tag is drawn, relative to vanilla. `1.0` is unchanged.
 - **Map tag size limit** — raises the ceiling that caps how large a tag may get. If turning the
@@ -33,13 +37,19 @@ Two startup settings, under Settings → Mod settings → Startup:
 They're separate on purpose: the two numbers behind them interact in a way the game doesn't
 document, so moving one at a time is the reliable way to get what you want.
 
+The remaining setting, **Per-tag size calibration**, is a runtime one and lives in-game under
+Esc → Settings → Mod settings → Map. It sets how large a resized tag is at 1.00x, and takes
+effect immediately so you can drag it until 1.00x matches an untouched tag.
+
 ## Details
 
 - **Tags you haven't resized are untouched.** The mod stores nothing for them and draws nothing.
   Installing it changes nothing until you actually set a size.
-- A resized tag is drawn by the mod, so its own icon is hidden to avoid showing two icons at
-  once. There's a setting to turn that off if you'd rather keep the original and accept the
-  overlap.
+- **A resized tag is decoration, and only the original is clickable.** The mod draws the larger
+  icon, and drawn overlays can't receive clicks — so the thing you click is still the tag
+  underneath, at its normal size. If you want tags that are both bigger *and* easier to click,
+  use the global size settings above: the game draws those itself, so the click target grows
+  with them.
 - The tag itself stays alive underneath — map search, clicking to edit, and its position all
   keep working.
 - Removing the mod restores nothing automatically, so set any resized tags back to 1.00x first

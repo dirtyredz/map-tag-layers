@@ -38,7 +38,10 @@ data:extend({
   -- draw_text scale of 4, not 8. Setting the default to 8 then made 1.50x land at 12, which
   -- they reported as far too big; three times vanilla is exactly what that would look like.
   --
-  -- Both observations agree on vanilla sitting near scale 4. Still worth confirming by eye.
+  -- Both observations agree on vanilla sitting near scale 4, but 4 still drew too strong in
+  -- game, so this is stepped down again. Do not keep halving it blind: it is a runtime setting
+  -- precisely so it can be dragged against a live map until 1.25x sits just above an untouched
+  -- tag, and that observed number belongs here.
   --
   -- Runtime rather than startup so it can be dialled in against a live map, without a restart
   -- between every attempt.
@@ -46,7 +49,7 @@ data:extend({
     type = "double-setting",
     name = "map-tag-scale-base",
     setting_type = "runtime-global",
-    default_value = 4.0,
+    default_value = 2.0,
     minimum_value = 0.05,
     maximum_value = 20.0,
     order = "b-a",
