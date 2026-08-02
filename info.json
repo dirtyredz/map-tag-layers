@@ -4,7 +4,7 @@
   "title": "Map Tag Scale",
   "author": "Dirtyredz",
   "factorio_version": "2.1",
-  "description": "Make map tags readable on a big map. Vanilla draws custom chart tags at a fixed size that gets lost in the noise once your base outgrows the screen; this lets you set how large they are drawn.",
+  "description": "Map tags drawn at a size you can actually read, and a zoom range per tag so each one only shows when you are looking at the right scale. Landmarks when you zoom out, detail when you zoom in, instead of every label at once.",
   "homepage": "https://github.com/dirtyredz/map-tag-scale",
   "dependencies": ["base >= 2.1.0"]
 }
