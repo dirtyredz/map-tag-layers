@@ -23,6 +23,11 @@ a release.
 - The only vanilla lever is global and data-stage, in
   `data\core\prototypes\utility-constants.lua` (read directly from the 2.1.12 install):
   `custom_tag_scale = 18`, `custom_tag_max_scale = 8`.
+- **`data.raw["utility-constants"]["default"].chart` is readable and writable from
+  `data-final-fixes`, and the write sticks.** Confirmed by smoke test: with the size multiplier
+  at 2.0 the log reported `custom_tag_scale 18 -> 36` while `custom_tag_max_scale` stayed at 8,
+  so the two are independently controllable. Both are still 18 and 8 with Space Age loaded, so
+  no other base mod moves them.
 - **`recipe_icon_scale = 2.5` is a different constant**, added in 2.0.67 for recipe icons drawn
   on machines. Bilka's quote about icons being "scaled by 2.5 and by the machine's radius"
   refers to that, not to tags. Web searches conflate the two — they are unrelated.
@@ -51,6 +56,12 @@ a release.
   the clamp that really limits on-screen size, i.e. raising `custom_tag_scale` alone may do
   nothing until the ceiling moves too. That is why the two settings are separate multipliers —
   move one at a time and watch.
+
+  The plumbing is proven; **what is not proven is the visible result.** The smoke test can only
+  show the numbers changing, never what the map looks like. Settling this needs a real save: set
+  size to 2.0 with max at 1.0 and screenshot the map, then raise max and screenshot again. If
+  the first screenshot is unchanged from vanilla, the ceiling is the real governor and the two
+  settings should probably be collapsed into one that moves both.
 - Whether a chart-mode sprite scales in world units (shrinking as you zoom out) or screen units.
   Per-tag sizing needs the answer: growing a tag on zoom-out means counter-scaling by `1/zoom`,
   but only if the engine is not already doing it. `dev-selftest.lua` draws four sprites at known
