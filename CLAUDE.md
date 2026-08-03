@@ -105,6 +105,32 @@ hard error, which is why `control.lua` requires `dev-selftest` at the top rather
   [t=133010](https://forums.factorio.com/viewtopic.php?t=133010)) have **zero developer
   replies**, so the mod is not about to be made redundant.
 
+## Tag size cannot change without a restart — the engine forbids it
+
+Asked directly, and probed rather than assumed. All of this is from the running 2.1.12 game
+(`dev-selftest.lua` keeps the probe):
+
+- `prototypes.utility_constants` **is readable at runtime**, and the constants are *flattened*
+  onto it rather than nested under `.chart` the way they are in the data stage. `uc.chart` is
+  `nil`; `uc.custom_tag_scale` reads `18`. Anyone assuming the runtime shape mirrors
+  `data.raw` will get nil and conclude the wrong thing.
+- **Writing it raises `LuaCustomTable is read only.`** The value is unchanged afterwards, so it
+  is not a silent no-op — the engine refuses outright.
+- **`data` does not exist at runtime.** No back door via `data.raw`.
+- **`game.map_settings` — the settings that *are* runtime-mutable — has no chart, tag or GUI
+  group.** Probed by name: only `pollution`, `enemy_evolution`, `enemy_expansion`, `unit_group`,
+  `path_finder` and `asteroids` are present.
+
+The reason is architectural rather than an oversight. Prototype data is loaded once and
+checksummed — every `--create` run in this repo logs `Prototype list checksum: ...` — and that
+checksum has to match across every client in a multiplayer game. A prototype that could change
+mid-game would break the guarantee the checksum exists to provide, so the whole table is frozen
+after load. That is why it is a startup setting, and why startup settings can only be changed
+from the main menu: the game has to go back through the data stage to apply them.
+
+**Do not look for a runtime version of this.** The only runtime lever on tag appearance is
+drawing something ourselves, which is not clickable — see below.
+
 ## Per-tag size on a *clickable* marker is impossible — four avenues, all closed
 
 This question keeps coming back, so here is the full case rather than a doc citation.

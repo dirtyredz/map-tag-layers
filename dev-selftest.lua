@@ -72,6 +72,71 @@ local function run()
 
   ----------------------------------------------------------------------------------------------
   note("")
+  note("runtime mutability of tag size:")
+  ----------------------------------------------------------------------------------------------
+  -- Why does changing tag size need a restart when the mod can plainly change it? The claim is
+  -- that utility-constants is prototype data and prototypes are fixed once the game has loaded.
+  -- That is worth proving rather than asserting, so: read it at runtime, try to write it, and
+  -- see whether the write sticks.
+
+  local ok_uc, uc = pcall(function() return prototypes.utility_constants end)
+  note("  prototypes.utility_constants readable: %s", tostring(ok_uc))
+
+  if ok_uc and uc then
+    local ok_chart, chart = pcall(function() return uc.chart end)
+    note("  .chart read: ok=%s value=%s", tostring(ok_chart), tostring(chart))
+
+    -- What does the runtime prototype actually expose? If the chart group is missing entirely,
+    -- the constants are not merely read-only at runtime -- they are not there at all.
+    for _, field in ipairs({ "chart", "custom_tag_scale", "default_player_force_color",
+                             "chart_search_highlight", "gui_scale", "entity_button_background_color" }) do
+      local ok_field, value = pcall(function() return uc[field] end)
+      note("  utility_constants.%-30s ok=%-5s value=%s",
+        field, tostring(ok_field), tostring(value))
+    end
+
+    -- The constants are flattened onto the prototype rather than nested under .chart, so the
+    -- write has to be attempted there. This is the whole question: readable is not useful, but
+    -- writable would mean tag size could change without a restart.
+    local _, before = pcall(function() return uc.custom_tag_scale end)
+
+    local ok_write, werr = pcall(function() uc.custom_tag_scale = 36 end)
+    note("  custom_tag_scale WRITE: ok=%s err=%s", tostring(ok_write), tostring(werr))
+
+    local _, after = pcall(function() return uc.custom_tag_scale end)
+    note("  value before=%s after=%s", tostring(before), tostring(after))
+    check("the runtime value did not change", before == after)
+
+    -- Is the object itself flagged as read-only, or is this one field simply unsettable?
+    for _, field in ipairs({ "object_name", "valid" }) do
+      local ok_f, v = pcall(function() return uc[field] end)
+      note("  uc.%-12s = %s (ok=%s)", field, tostring(v), tostring(ok_f))
+    end
+  end
+
+  -- data.raw only exists during the data stage. If it were reachable here it would be the
+  -- obvious back door, so confirm it is not.
+  note("  data table present at runtime: %s", tostring(rawget(_G, "data") ~= nil))
+
+  -- map_settings *is* runtime-mutable, so it is the one place a tag knob could plausibly live.
+  local ok_ms, ms = pcall(function() return game.map_settings end)
+  note("  game.map_settings readable: %s", tostring(ok_ms))
+  if ok_ms and ms then
+    -- userdata, not a table, so it cannot be enumerated. Probe the documented groups by name,
+    -- plus every tag-shaped name worth ruling out.
+    local groups = { "pollution", "enemy_evolution", "enemy_expansion", "unit_group", "steering",
+                     "path_finder", "difficulty_settings", "asteroids",
+                     "chart", "map_view", "tags", "custom_tag", "gui" }
+    local present = {}
+    for _, key in ipairs(groups) do
+      local ok_group, value = pcall(function() return ms[key] end)
+      if ok_group and value ~= nil then present[#present + 1] = key end
+    end
+    note("  map_settings groups present: %s", table.concat(present, ", "))
+  end
+
+  ----------------------------------------------------------------------------------------------
+  note("")
   note("surface parking:")
   ----------------------------------------------------------------------------------------------
   -- Hiding a tag must never destroy it: a tag that is gone cannot be brought back if the mod
