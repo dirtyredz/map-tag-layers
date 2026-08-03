@@ -102,11 +102,19 @@ end
 --- "no layer", so the caller can map a selection straight back to an id.
 function M.dropdown_items(none_caption)
   local items = { none_caption }
-  local ids = { nil }
-  for _, layer in ipairs(store()) do
-    items[#items + 1] = layer.name
-    ids[#ids + 1] = layer.id
+
+  -- Indices are assigned explicitly rather than appended with #ids.
+  --
+  -- Slot 1 is "no layer" and so has no id. `{ nil }` is an empty table -- a table whose first
+  -- element is nil has length 0 -- so `ids[#ids + 1] = ...` would write the first real layer
+  -- into slot 1, shifting every id one place against its caption. That produced a dropdown
+  -- where picking Landmark set District, District set Detail, and No layer set Landmark.
+  local ids = {}
+  for index, layer in ipairs(store()) do
+    items[index + 1] = layer.name
+    ids[index + 1] = layer.id
   end
+
   return items, ids
 end
 

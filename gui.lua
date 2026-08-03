@@ -29,6 +29,16 @@ local function layer_id_from_index(index)
   return ids[index]
 end
 
+--- What a manager row says about a tag's effective range, given its layer or its own limits.
+local function band_caption(outer, inner)
+  if outer or inner then
+    return string.format("%s - %s",
+      outer and string.format("%.3f", outer) or "*",
+      inner and string.format("%.3f", inner) or "*")
+  end
+  return { "map-tag-layers.always-visible" }
+end
+
 local function fmt_zoom(zoom)
   if not zoom then return { "map-tag-layers.not-set" } end
   return string.format("%.3f", zoom)
@@ -414,18 +424,19 @@ function M.toggle_manager(player)
 
       layer_dropdown(row, "mtl-row-layer-" .. tag.tag_number, entry.layer_id, 130)
 
+      -- Named so a layer change can update them in place. Rebuilding the window would work but
+      -- throws the scroll position back to the top, which is unusable when reassigning tags
+      -- part-way down a long list.
       local band = row.add({
         type = "label",
-        caption = (entry.outer_zoom or entry.inner_zoom)
-            and string.format("%s - %s",
-              entry.outer_zoom and string.format("%.3f", entry.outer_zoom) or "*",
-              entry.inner_zoom and string.format("%.3f", entry.inner_zoom) or "*")
-            or { "map-tag-layers.always-visible" },
+        name = "mtl-row-band-" .. tag.tag_number,
+        caption = band_caption(entry.outer_zoom, entry.inner_zoom),
       })
       band.style.width = 120
 
       local state = row.add({
         type = "label",
+        name = "mtl-row-state-" .. tag.tag_number,
         caption = entry.parked and { "map-tag-layers.hidden-now" } or "",
       })
       state.style.width = 70
@@ -774,7 +785,23 @@ function M.on_selection(event)
     if not tag then return end
     tags.set_layer(tag, layer_id_from_index(element.selected_index))
     tags.evaluate()
-    M.reopen_manager(player)
+
+    -- Patch this row rather than rebuilding the window, so the list does not jump back to the
+    -- top every time a tag is reassigned.
+    local frame = player.gui.screen["mtl-manager"]
+    if not frame then return end
+
+    local record = tags.get(player.force, tag_number)
+    local outer, inner = nil, nil
+    if record then outer, inner = tags.effective_range(record) end
+
+    local band = find_child(frame, "mtl-row-band-" .. tag_number)
+    if band then band.caption = band_caption(outer, inner) end
+
+    local state = find_child(frame, "mtl-row-state-" .. tag_number)
+    if state then
+      state.caption = (record and record.parked) and { "map-tag-layers.hidden-now" } or ""
+    end
   end
 end
 

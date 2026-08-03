@@ -233,6 +233,21 @@ local function run()
   local seeded = layers.all()
   check("layers are seeded", #seeded == 3)
 
+  -- The dropdown mapping, which shipped broken: slot 1 is "no layer" and has no id, and
+  -- `{ nil }` is an empty table, so appending with #ids put the first real layer in slot 1 and
+  -- shifted every id one place against its caption. Picking Landmark set District.
+  local items, ids = layers.dropdown_items("none")
+  check("dropdown has a slot per layer plus none", #items == 4)
+  check("slot 1 is the none entry", items[1] == "none" and ids[1] == nil)
+  for index, layer in ipairs(seeded) do
+    check("dropdown slot " .. (index + 1) .. " maps to " .. layer.name,
+      items[index + 1] == layer.name and ids[index + 1] == layer.id)
+  end
+  for index, layer in ipairs(seeded) do
+    check("index_of round-trips " .. layer.name, layers.index_of(layer.id) == index + 1)
+  end
+  check("index_of nil is the none slot", layers.index_of(nil) == 1)
+
   local landmark = seeded[1]
   local layered = new_tag(96, 96, "layered")
   if not layered then
