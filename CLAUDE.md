@@ -282,3 +282,25 @@ Constraints worth remembering:
 - The mod was renamed from `map-tag-scale`. Nothing was published under the old name and the
   owner was on a fresh save, so no migration exists — if that ever stops being true, setting
   names, the parking surface and the shortcut all changed.
+
+## How it is installed in the owner's game — a zip, not a junction
+
+The owner runs the **built zip** (`build.ps1` → `dist\map-tag-layers_0.2.0.zip`, copied into
+`%APPDATA%\Factorio\mods\`), by their explicit choice on 2026-09-09. There is no junction and
+they do not want one. So after any Lua change: rebuild, copy the zip over the old one with the
+game closed, then they restart. Telling them to "restart Factorio" after an edit does nothing
+on its own.
+
+How it got here, because the confusion will recur: the repo move into `projects\` left the
+old junction dangling and the mod silently vanished from the game (found 2026-09-07). The
+owner believed they had installed it from the mod portal and asked for the link to be removed
+— but **this mod has never been published**, so nothing replaced it and the game dropped it
+from `mod-list.json`. Two days without scaled tags followed. If asked to remove the link again
+"because the portal copy is installed", check `mods\` for a `map-tag-layers_*.zip` first.
+
+The startup settings survive all of this in `mod-settings.dat` (size ×4, max ×8 as of
+2026-09-09 — read straight from the file), so a reinstall comes back scaled without a trip
+through the settings menu. What does *not* survive is `storage`: a save written while the mod
+was absent loses every band, layer and hidden label (inferred from the game's load-time
+warning about discarded script data; not tested here), and `restore_all` on the next load only
+brings parked tags home to surface 1 with whatever text they have.
