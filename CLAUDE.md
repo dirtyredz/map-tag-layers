@@ -304,3 +304,10 @@ through the settings menu. What does *not* survive is `storage`: a save written 
 was absent loses every band, layer and hidden label (inferred from the game's load-time
 warning about discarded script data; not tested here), and `restore_all` on the next load only
 brings parked tags home to surface 1 with whatever text they have.
+
+## Work items (Docket)
+
+Track work in `docs/items/` through `dk`. Use filtered `dk list --json` and `dk show`; use `add`, `set`,
+and `link` for changes. Never invent IDs or ranks. Claim work in the current worktree, release it when
+finished, and run `dk check` before pushing. Drop items instead of deleting them. Living docs remain
+ordinary Markdown.
